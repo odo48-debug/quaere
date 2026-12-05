@@ -36,6 +36,7 @@ export async function POST(request: Request) {
   for (const field of [
     "template",
     "fields",
+    "json_schema",
     "instructions",
     "output_format",
     "language",

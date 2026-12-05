@@ -164,6 +164,7 @@ def create_app() -> FastAPI:
                     "POST /v1/redact/image",
                     "POST /v1/redact/text",
                     "POST /v1/rehydrate",
+                    "POST /v1/rehydrate/json",
                     "GET /v1/usage/me",
                     "DELETE /v1/sessions/{session_id}",
                     "GET /health",

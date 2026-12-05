@@ -2,47 +2,147 @@
 
 import { useLocale } from "@/lib/i18n";
 
-const PYTHON_MAIN_ES = `import httpx
+const PYTHON_MAIN_ES = `import httpx, json, psycopg
+from openai import OpenAI
 
-with open("nota_simple.pdf", "rb") as f:
+QUAERE_URL = "https://quaere-production.up.railway.app"
+HEADERS = {"X-API-Key": "tu-clave-quaere"}
+
+# 1) Extrae texto ordenado y oculta PII antes de llamar al LLM
+with open("factura.pdf", "rb") as f:
     r = httpx.post(
-        "http://localhost:8000/v1/redact",
-        headers={"X-API-Key": "tu-clave"},
-        files={"file": ("nota_simple.pdf", f, "application/pdf")},
+        f"{QUAERE_URL}/v1/redact",
+        headers=HEADERS,
+        files={"file": ("factura.pdf", f, "application/pdf")},
         data={"language": "es"},
         timeout=60,
     )
 r.raise_for_status()
-data = r.json()
+redacted = r.json()
 
-texto = data["redacted_text"]   # "Titular: [PERSON_1], DNI [DNI_1]..."
-tabla = data["mapping"]         # {"[PERSON_1]": "Ana Ejemplo", ...} nunca va al LLM
+# 2) Tu LLM estructura el documento en JSON usando los marcadores ([PERSON_1], [IBAN_1]...)
+llm = OpenAI()
+resp = llm.chat.completions.create(
+    model="gpt-4o-mini",
+    response_format={"type": "json_object"},
+    messages=[
+        {"role": "system", "content": "Devuelve JSON con: invoice_number, holder, tax_id, iban, total (number). Conserva las etiquetas [TIPO_n]."},
+        {"role": "user", "content": redacted["redacted_text"]},
+    ],
+)
+llm_json = json.loads(resp.choices[0].message.content)
 
-respuesta = mi_llm(texto)       # función del cliente, con su proveedor y su clave
+# 3) Rehidratación recursiva segura (no rompe comillas ni tipos numéricos)
+row = httpx.post(
+    f"{QUAERE_URL}/v1/rehydrate/json",
+    headers=HEADERS,
+    json={"data": llm_json, "mapping": redacted["mapping"]},
+).json()["data"]
 
-for etiqueta, valor in tabla.items():
-    respuesta = respuesta.replace(etiqueta, valor)`;
+# 4) INSERT directo en PostgreSQL / ERP
+with psycopg.connect("postgresql://...") as conn:
+    conn.execute(
+        "INSERT INTO invoices (invoice_number, holder, tax_id, iban, total) VALUES (%(invoice_number)s, %(holder)s, %(tax_id)s, %(iban)s, %(total)s)",
+        row,
+    )`;
 
-const PYTHON_MAIN_EN = `import httpx
+const PYTHON_MAIN_EN = `import httpx, json, psycopg
+from openai import OpenAI
 
+QUAERE_URL = "https://quaere-production.up.railway.app"
+HEADERS = {"X-API-Key": "your-quaere-key"}
+
+# 1) Extract reading-order text and mask PII before calling your LLM
 with open("w9_form.pdf", "rb") as f:
     r = httpx.post(
-        "http://localhost:8000/v1/redact",
-        headers={"X-API-Key": "your-api-key"},
+        f"{QUAERE_URL}/v1/redact",
+        headers=HEADERS,
         files={"file": ("w9_form.pdf", f, "application/pdf")},
         data={"language": "en"},
         timeout=60,
     )
 r.raise_for_status()
-data = r.json()
+redacted = r.json()
 
-clean_text = data["redacted_text"]  # "Taxpayer: [PERSON_1], SSN [SSN_1]..."
-mapping = data["mapping"]           # {"[PERSON_1]": "Michael R. Carter", ...} stays local
+# 2) Your LLM structures the document into JSON using placeholders ([PERSON_1], [SSN_1]...)
+llm = OpenAI()
+resp = llm.chat.completions.create(
+    model="gpt-4o-mini",
+    response_format={"type": "json_object"},
+    messages=[
+        {"role": "system", "content": "Return JSON with: taxpayer_name, business_name, ssn, ein, address. Preserve [TYPE_n] tags verbatim."},
+        {"role": "user", "content": redacted["redacted_text"]},
+    ],
+)
+llm_json = json.loads(resp.choices[0].message.content)
 
-reply = call_my_llm(clean_text)     # your function, your provider, your own API key
+# 3) Quote-safe recursive JSON rehydration (keeps numbers/booleans intact)
+row = httpx.post(
+    f"{QUAERE_URL}/v1/rehydrate/json",
+    headers=HEADERS,
+    json={"data": llm_json, "mapping": redacted["mapping"]},
+).json()["data"]
 
-for token, real_value in mapping.items():
-    reply = reply.replace(token, real_value)`;
+# 4) Direct INSERT into PostgreSQL / Snowflake / ERP
+with psycopg.connect("postgresql://...") as conn:
+    conn.execute(
+        "INSERT INTO vendors (taxpayer_name, business_name, ssn, ein, address) VALUES (%(taxpayer_name)s, %(business_name)s, %(ssn)s, %(ein)s, %(address)s)",
+        row,
+    )`;
+
+const CURL_REHYDRATE_JSON_ES = `curl -s https://quaere-production.up.railway.app/v1/rehydrate/json \\
+  -H "X-API-Key: $PP_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "data": {
+      "numero_factura": "Fra 06/26",
+      "titular": "[PERSON_1]",
+      "nif": "[DNI_1]",
+      "iban": "[IBAN_1]",
+      "total": 1260.08
+    },
+    "mapping": {
+      "[PERSON_1]": "Ana Ejemplo Ruiz",
+      "[DNI_1]": "12345678Z",
+      "[IBAN_1]": "ES47 2100-0413-1800-0218-0002"
+    }
+  }'`;
+
+const CURL_REHYDRATE_JSON_EN = `curl -s https://quaere-production.up.railway.app/v1/rehydrate/json \\
+  -H "X-API-Key: $PP_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "data": {
+      "invoice_number": "INV-2026-0842",
+      "vendor_contact": "[PERSON_1]",
+      "ein": "[EIN_1]",
+      "aba_routing": "[ROUTING_1]",
+      "total_usd": 9093.00
+    },
+    "mapping": {
+      "[PERSON_1]": "Sarah J. Jenkins",
+      "[EIN_1]": "12-3456789",
+      "[ROUTING_1]": "021000021"
+    }
+  }'`;
+
+const CURL_EXTRACT_SCHEMA_ES = `curl -s https://quaere-production.up.railway.app/v1/extract \\
+  -H "X-API-Key: $PP_API_KEY" \\
+  -H "X-LLM-Provider: anthropic" \\
+  -H "X-LLM-Model: claude-haiku-5-5" \\
+  -H "X-LLM-API-Key: $ANTHROPIC_API_KEY" \\
+  -F "file=@factura.pdf" \\
+  -F "language=es" \\
+  -F 'json_schema={"type":"object","properties":{"invoice_number":{"type":"string"},"holder":{"type":"string"},"tax_id":{"type":"string"},"iban":{"type":"string"},"total":{"type":"number"}},"required":["invoice_number","holder","total"]}'`;
+
+const CURL_EXTRACT_SCHEMA_EN = `curl -s https://quaere-production.up.railway.app/v1/extract \\
+  -H "X-API-Key: $PP_API_KEY" \\
+  -H "X-LLM-Provider: openai" \\
+  -H "X-LLM-Model: gpt-4o-mini" \\
+  -H "X-LLM-API-Key: $OPENAI_API_KEY" \\
+  -F "file=@w9_form.pdf" \\
+  -F "language=en" \\
+  -F 'json_schema={"type":"object","properties":{"taxpayer_name":{"type":"string"},"ssn":{"type":"string"},"ein":{"type":"string"},"address":{"type":"string"}},"required":["taxpayer_name","ssn"]}'`;
 
 const CURL_REDACT_ES = `curl -s http://localhost:8000/v1/redact \\
   -H "X-API-Key: $PP_API_KEY" \\
@@ -265,13 +365,103 @@ export default function DocsPage() {
             <Block
               title={
                 isEn
-                  ? "Complete Python workflow (10 lines)"
-                  : "Flujo completo en Python (10 líneas)"
+                  ? "End-to-end Python: PDF → Quaere → OpenAI JSON → PostgreSQL"
+                  : "Flujo completo Python: PDF → Quaere → OpenAI JSON → PostgreSQL"
               }
               code={isEn ? PYTHON_MAIN_EN : PYTHON_MAIN_ES}
             />
             <Block title="cURL" code={isEn ? CURL_REDACT_EN : CURL_REDACT_ES} />
             <Block title="Response 200" code={isEn ? RESP_REDACT_EN : RESP_REDACT_ES} />
+          </div>
+        </section>
+
+        <section>
+          <h2 className="flex items-center gap-3 text-2xl font-bold text-white">
+            <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 font-mono text-sm text-emerald-400">
+              POST
+            </span>
+            /v1/rehydrate/json
+          </h2>
+          <p className="mt-3 text-slate-400">
+            {isEn ? (
+              <>
+                Recursively restores placeholders inside any JSON object or array returned by your
+                LLM without breaking quotes, newlines, or numeric/boolean SQL column types. Ideal
+                for <strong className="text-slate-200">n8n, Make, Zapier, and ETL pipelines</strong>.
+              </>
+            ) : (
+              <>
+                Restaura recursivamente los marcadores dentro de cualquier objeto o array JSON
+                devuelto por tu LLM sin romper comillas, saltos de línea ni tipos numéricos o
+                booleanos de tu base de datos. Ideal para{" "}
+                <strong className="text-slate-200">n8n, Make, Zapier y pipelines ETL</strong>.
+              </>
+            )}
+          </p>
+          <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-xs text-slate-300">
+            <p className="font-semibold text-emerald-300">
+              {isEn ? "n8n / Make 4-node automation recipe:" : "Receta en 4 nodos para n8n / Make:"}
+            </p>
+            <ol className="mt-2 list-decimal space-y-1 pl-4 text-slate-400">
+              <li>
+                {isEn
+                  ? "Trigger (Gmail / Drive / S3 / Webhook) receives the PDF or scanned image."
+                  : "Trigger (Gmail / Drive / S3 / Webhook) recibe el PDF o imagen escaneada."}
+              </li>
+              <li>
+                {isEn
+                  ? "HTTP Request → POST /v1/redact returns redacted_text + mapping."
+                  : "HTTP Request → POST /v1/redact devuelve redacted_text + mapping."}
+              </li>
+              <li>
+                {isEn
+                  ? "OpenAI / Claude node extracts structured JSON from redacted_text (0 PII sent)."
+                  : "Nodo OpenAI / Claude extrae el JSON estructurado desde redacted_text (0 PII enviada)."}
+              </li>
+              <li>
+                {isEn
+                  ? "HTTP Request → POST /v1/rehydrate/json restores real values → Postgres / Supabase / ERP Insert."
+                  : "HTTP Request → POST /v1/rehydrate/json restaura los datos reales → Insert en PostgreSQL / Supabase / ERP."}
+              </li>
+            </ol>
+          </div>
+          <div className="mt-5">
+            <Block
+              title="cURL · POST /v1/rehydrate/json"
+              code={isEn ? CURL_REHYDRATE_JSON_EN : CURL_REHYDRATE_JSON_ES}
+            />
+          </div>
+        </section>
+
+        <section>
+          <h2 className="flex items-center gap-3 text-2xl font-bold text-white">
+            <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 font-mono text-sm text-emerald-400">
+              POST
+            </span>
+            /v1/extract (JSON Schema)
+          </h2>
+          <p className="mt-3 text-slate-400">
+            {isEn ? (
+              <>
+                Optional single-call BYOK gateway: pass your exact{" "}
+                <code className="text-slate-300">json_schema</code> (matching your SQL columns) and
+                your LLM headers; Quaere masks the document, extracts strict JSON, rehydrates
+                recursively, and burns the ephemeral vault key immediately.
+              </>
+            ) : (
+              <>
+                Pasarela BYOK opcional en una sola llamada: pasa tu{" "}
+                <code className="text-slate-300">json_schema</code> exacto (con los nombres y tipos
+                de tus columnas SQL) y tus cabeceras de LLM; Quaere oculta la PII, extrae el JSON,
+                lo rehidrata de forma segura y quema la clave al instante.
+              </>
+            )}
+          </p>
+          <div className="mt-5">
+            <Block
+              title="cURL · POST /v1/extract + json_schema"
+              code={isEn ? CURL_EXTRACT_SCHEMA_EN : CURL_EXTRACT_SCHEMA_ES}
+            />
           </div>
         </section>
 

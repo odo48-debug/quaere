@@ -504,3 +504,27 @@ class PresidioService:
 
         result = TOKEN_RE.sub(_swap, text)
         return result, replaced
+
+    @classmethod
+    def rehydrate_json(cls, data: Any, mapping: Dict[str, str]) -> Tuple[Any, int]:
+        """Rehidrata recursivamente cualquier objeto JSON (dict/list/str) sin romper escapes.
+
+        Conserva intactos los tipos primitivos (int, float, bool, None) para que
+        las columnas numéricas o booleanas de base de datos no se alteren y evita
+        que comillas o saltos de línea dentro de un valor PII corrompan el JSON.
+        """
+        total_replaced = 0
+
+        def _walk(node: Any) -> Any:
+            nonlocal total_replaced
+            if isinstance(node, str):
+                restored, count = cls.rehydrate(node, mapping)
+                total_replaced += count
+                return restored
+            if isinstance(node, list):
+                return [_walk(item) for item in node]
+            if isinstance(node, dict):
+                return {key: _walk(val) for key, val in node.items()}
+            return node
+
+        return _walk(data), total_replaced

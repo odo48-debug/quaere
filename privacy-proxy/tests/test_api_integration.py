@@ -525,6 +525,86 @@ class TestProductionHardening:
         assert res.headers.get("x-content-type-options") == "nosniff"
         assert res.headers.get("referrer-policy") == "no-referrer"
 
+    def test_rehydrate_json_endpoint_stateless_and_quote_safe(self, client) -> None:
+        res = client.post(
+            "/v1/rehydrate/json",
+            json={
+                "data": {
+                    "invoice_id": "INV-42",
+                    "amount": 1260.08,
+                    "holder": "[PERSON_1]",
+                    "address": "[LOC_1]",
+                    "iban": "[IBAN_1]",
+                },
+                "mapping": {
+                    "[PERSON_1]": 'Ana "Ejemplo" Ruiz',
+                    "[LOC_1]": "Avd. Florida, 125\nVigo",
+                    "[IBAN_1]": "ES47 2100 0413 1800 0218 0002",
+                },
+            },
+            headers=AUTH_HEADERS,
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["session_status"] == "stateless"
+        assert body["tokens_replaced"] == 3
+        assert body["data"]["amount"] == 1260.08
+        assert body["data"]["holder"] == 'Ana "Ejemplo" Ruiz'
+        assert body["data"]["address"] == "Avd. Florida, 125\nVigo"
+        assert body["data"]["iban"] == "ES47 2100 0413 1800 0218 0002"
+
+    def test_extract_accepts_json_schema_and_validates_invalid_schema(self, client) -> None:
+        from app.api.deps import set_llm_service
+
+        pdf_bytes = TestRedactPdf._build_pdf()
+        # 1) Schema inválido -> 422
+        bad = client.post(
+            "/v1/extract",
+            files={"file": ("nota.pdf", pdf_bytes, "application/pdf")},
+            data={"json_schema": "{not valid json"},
+            headers=AUTH_HEADERS,
+        )
+        assert bad.status_code == 422
+
+        # 2) Schema válido -> se inyecta en el prompt y devuelve JSON estructurado rehidratado
+        stub = _StubLLMService()
+        set_llm_service(stub)
+        try:
+            schema = {
+                "type": "object",
+                "properties": {
+                    "titular_dni": {"type": "string"},
+                    "iban": {"type": "string"},
+                },
+                "required": ["titular_dni", "iban"],
+            }
+            import json as _json
+
+            ok = client.post(
+                "/v1/extract",
+                files={"file": ("nota.pdf", pdf_bytes, "application/pdf")},
+                data={
+                    "json_schema": _json.dumps(schema),
+                    "language": "es",
+                },
+                headers={
+                    **AUTH_HEADERS,
+                    "X-LLM-Provider": "anthropic",
+                    "X-LLM-Model": "claude-haiku-5-5",
+                    "X-LLM-API-Key": "sk-ant-test",
+                },
+            )
+            assert ok.status_code == 200
+            body = ok.json()
+            assert body["output_format"] == "json"
+            assert body["extracted_data"]["dni"] == "12345678Z"
+            assert body["extracted_data"]["iban"] == "ES47 2100 0413 1800 0218 0002"
+            sent_prompt = "\n".join(m["content"] for m in stub.calls[0])
+            assert '"titular_dni"' in sent_prompt
+            assert '"required"' in sent_prompt
+        finally:
+            set_llm_service(None)
+
     def test_validate_production_startup_checks(self) -> None:
         from app.core.config import Settings
         from app.core.redis_client import MemoryRedis, RedisBackend

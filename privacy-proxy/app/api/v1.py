@@ -159,6 +159,33 @@ class RehydrateResponse(BaseModel):
     usage: UsageOut
 
 
+class RehydrateJsonRequest(BaseModel):
+    data: Any = Field(
+        ...,
+        description="Objeto o array JSON devuelto por el LLM con tokens [TIPO_n].",
+    )
+    mapping: Optional[Dict[str, str]] = Field(
+        default=None,
+        description="Tabla de equivalencias devuelta por POST /v1/redact (modo stateless).",
+    )
+    session_id: Optional[str] = Field(
+        default=None,
+        pattern=r"^sess_[A-Za-z0-9_\-]{6,64}$",
+        description="ID de sesión del vault (alternativa a mapping).",
+    )
+    burn_after_reading: bool = Field(
+        default=True,
+        description="Si se usa session_id, destruye la clave del vault tras rehidratar.",
+    )
+
+
+class RehydrateJsonResponse(BaseModel):
+    data: Any
+    tokens_replaced: int
+    session_status: str  # "stateless" | "burned" | "active"
+    usage: UsageOut
+
+
 class RedactImageResponse(BaseModel):
     session_id: str
     redacted_text: str
@@ -612,6 +639,79 @@ async def rehydrate(
 
 
 # ---------------------------------------------------------------------------
+# POST /v1/rehydrate/json  (rehidratación recursiva segura para BBDD / n8n)
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/rehydrate/json",
+    response_model=RehydrateJsonResponse,
+    summary="Rehidrata recursivamente un objeto JSON sin romper comillas ni tipos",
+    dependencies=[Depends(enforce_rate_limit)],
+)
+async def rehydrate_json_endpoint(
+    body: RehydrateJsonRequest,
+    principal: ApiKeyPrincipal = Depends(require_api_key),
+    service: PresidioService = Depends(get_presidio_service),
+    vault: VaultService = Depends(get_vault_service),
+    metering: MeteringService = Depends(get_metering_service),
+) -> RehydrateJsonResponse:
+    started = time.perf_counter()
+
+    if body.mapping is None and not body.session_id:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Debes proporcionar 'mapping' (de /v1/redact) o 'session_id' (del vault).",
+        )
+
+    session_status = "stateless"
+    if body.mapping is not None:
+        effective_mapping = body.mapping
+    else:
+        assert body.session_id is not None
+        session = await vault.load(body.session_id)
+        if session is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=(
+                    "Sesión no encontrada o caducada (TTL del vault). "
+                    "Vuelve a redactar el documento original."
+                ),
+            )
+        effective_mapping = session.get("map", {})
+        session_status = "active"
+        if body.burn_after_reading:
+            await vault.burn(body.session_id)
+            await metering.unregister_session(principal.key_id, body.session_id)
+            session_status = "burned"
+
+    restored_data, replaced = service.rehydrate_json(body.data, effective_mapping)
+    serialized_len = len(json.dumps(body.data, ensure_ascii=False))
+    elapsed_ms = (time.perf_counter() - started) * 1000
+
+    await metering.record(
+        api_key_id=principal.key_id,
+        endpoint="/v1/rehydrate/json",
+        characters_processed=serialized_len,
+        entities_redacted=replaced,
+        processing_time_ms=elapsed_ms,
+        session_id=body.session_id or "stateless",
+    )
+
+    return RehydrateJsonResponse(
+        data=restored_data,
+        tokens_replaced=replaced,
+        session_status=session_status,
+        usage=UsageOut(
+            characters_processed=serialized_len,
+            entities_redacted=replaced,
+            pages_processed=0,
+            processing_time_ms=round(elapsed_ms, 3),
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------
 # GET /v1/usage/me  (metering visible para el cliente)
 # ---------------------------------------------------------------------------
 
@@ -956,6 +1056,10 @@ async def extract_from_document(
         default=None,
         description="Campos personalizados (JSON array o separados por coma).",
     ),
+    json_schema: Optional[str] = Form(
+        default=None,
+        description="JSON Schema estricto de salida para mapear columnas de base de datos.",
+    ),
     instructions: Optional[str] = Form(
         default=None,
         description="Instrucciones adicionales opcionales.",
@@ -980,7 +1084,28 @@ async def extract_from_document(
     ocr: OCRService = Depends(get_ocr_service),
 ) -> ExtractResponse:
     started = time.perf_counter()
-    fmt = output_format.strip().lower()
+    parsed_schema: Optional[Dict[str, Any]] = None
+    if json_schema and json_schema.strip():
+        if len(json_schema) > 16_384:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="json_schema demasiado grande (máximo 16 KB).",
+            )
+        try:
+            loaded_schema = json.loads(json_schema)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"json_schema debe ser un objeto JSON válido: {exc.msg}",
+            ) from exc
+        if not isinstance(loaded_schema, dict):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="json_schema debe ser un objeto JSON ({...}).",
+            )
+        parsed_schema = loaded_schema
+
+    fmt = "json" if parsed_schema is not None else output_format.strip().lower()
     if fmt not in {"json", "markdown"}:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -1054,7 +1179,14 @@ async def extract_from_document(
     redact_ms = (time.perf_counter() - t_redact_start) * 1000
 
     is_en = language == "en"
-    if requested_fields:
+    if parsed_schema is not None:
+        schema_str = json.dumps(parsed_schema, ensure_ascii=False, indent=2)
+        fields_instruction = (
+            f"Extract data strictly conforming to this exact JSON Schema (preserve all property names and data types):\n{schema_str}"
+            if is_en
+            else f"Extrae los datos cumpliendo ESTRICTAMENTE este JSON Schema (respeta todos los nombres de campo y tipos de datos):\n{schema_str}"
+        )
+    elif requested_fields:
         fields_instruction = (
             ("Extract the exact following fields: " if is_en else "Extrae exactamente los siguientes campos: ")
             + ", ".join(requested_fields)
@@ -1132,8 +1264,21 @@ async def extract_from_document(
     llm_ms = (time.perf_counter() - t_llm_start) * 1000
 
     t_rehyd_start = time.perf_counter()
-    extracted_text, replaced = service.rehydrate(llm_res.content, doc_result.mapping)
-    extracted_data = _parse_json_output(extracted_text) if fmt == "json" else None
+    if fmt == "json":
+        parsed_llm_json = _parse_json_output(llm_res.content)
+        if parsed_llm_json is not None:
+            extracted_data, replaced = service.rehydrate_json(
+                parsed_llm_json, doc_result.mapping
+            )
+            extracted_text = json.dumps(extracted_data, ensure_ascii=False, indent=2)
+        else:
+            extracted_text, replaced = service.rehydrate(
+                llm_res.content, doc_result.mapping
+            )
+            extracted_data = None
+    else:
+        extracted_text, replaced = service.rehydrate(llm_res.content, doc_result.mapping)
+        extracted_data = None
 
     session_status = "active"
     burned_at: Optional[str] = None

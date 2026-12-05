@@ -201,3 +201,33 @@ class TestDeterministicTokenization:
         assert "Embalajes Ejemplo, SL" in res.redacted_text
         assert "Honorarios devengados" in res.redacted_text
 
+    def test_rehydrate_json_preserves_types_and_escapes_quotes(
+        self, service: PresidioService
+    ) -> None:
+        payload = {
+            "invoice_number": "F-2026-01",
+            "total": 1260.08,
+            "paid": False,
+            "notes": None,
+            "customer": {
+                "name": "[PERSON_1]",
+                "address": "[LOC_1]",
+                "tags": ["[DNI_1]", "vip"],
+            },
+        }
+        mapping = {
+            "[PERSON_1]": 'Ana "La Jefa" Ruiz',
+            "[LOC_1]": 'Calle "Mayor", 4\nMadrid',
+            "[DNI_1]": "12345678Z",
+        }
+        restored, count = service.rehydrate_json(payload, mapping)
+        assert count == 3
+        assert restored["total"] == 1260.08
+        assert isinstance(restored["total"], float)
+        assert restored["paid"] is False
+        assert restored["notes"] is None
+        assert restored["customer"]["name"] == 'Ana "La Jefa" Ruiz'
+        assert restored["customer"]["address"] == 'Calle "Mayor", 4\nMadrid'
+        assert restored["customer"]["tags"] == ["12345678Z", "vip"]
+
+
