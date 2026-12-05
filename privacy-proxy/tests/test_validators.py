@@ -108,6 +108,7 @@ class TestIban:
         "iban",
         [
             "ES47 2100 0413 1800 0218 0002",  # con espacios
+            "ES47 2100-0413-1800-0218-0002",  # mixto espacio y guiones
             "ES4721000413180002180002",  # compacto
             "GB29NWBK60161331926819",
             "DE89370400440532013000",

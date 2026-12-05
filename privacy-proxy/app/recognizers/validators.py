@@ -96,7 +96,7 @@ def validate_cif(value: str) -> bool:
 
 
 def normalize_iban(value: str) -> str:
-    return re.sub(r"\s+", "", value).upper()
+    return re.sub(r"[\s-]+", "", value).upper()
 
 
 def validate_iban(value: str) -> bool:

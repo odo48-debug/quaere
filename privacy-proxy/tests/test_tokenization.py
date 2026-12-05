@@ -164,30 +164,37 @@ class TestDeterministicTokenization:
         self, service: PresidioService
     ) -> None:
         invoice = (
-            "José Antonio Fernández Davila\n"
+            "Carlos Antonio Mendoza Silva\n"
             "Avd. Florida, 125 7ºA\n"
             "36210 - Vigo    NIF: 12345678Z\n\n"
             "Fra 07/26\n"
             "    Fecha: 18-03-2026\n\n"
             "Embalajes Ejemplo, SL\n"
             "A46103834\n"
+            "Plaza Constitución, 2 entresuelo\n"
+            "03550. San Juan de Alicante. Alicante\n"
             "36450 Salvaterra de Miño-Pontevedra\n\n"
             "Honorarios devengados por los servicios de tasación prestados    300\n"
+            "Forma de pago: transferencia CCC ES47 2100-0413-1800-0218-0002\n"
         )
         res = service.redact(invoice, language="es")
         for secret in (
-            "José Antonio Fernández Davila",
+            "Carlos Antonio Mendoza Silva",
             "Avd. Florida, 125 7ºA",
             "36210 - Vigo",
             "12345678Z",
             "A46103834",
+            "Plaza Constitución, 2",
+            "03550. San Juan de Alicante. Alicante",
             "36450 Salvaterra de Miño-Pontevedra",
+            "ES47 2100-0413-1800-0218-0002",
         ):
             assert secret not in res.redacted_text, f"Leaked: {secret} in:\n{res.redacted_text}"
 
         assert "[PERSON_1]" in res.redacted_text
         assert "[DNI_1]" in res.redacted_text
         assert "[CIF_1]" in res.redacted_text
+        assert "[IBAN_1]" in res.redacted_text
         # "NIF:" no debe ser tragado por el código postal anterior
         assert "NIF: [DNI_1]" in res.redacted_text
         # El nombre societario con SL y el concepto no deben enmascararse como PERSON

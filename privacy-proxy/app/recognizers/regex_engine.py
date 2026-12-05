@@ -153,12 +153,13 @@ _US_CITY_STATE_ZIP_RE = re.compile(
     rf"\b[A-Z][A-Za-z.'-]+(?:[ \t]+[A-Z][A-Za-z.'-]+){{0,2}},\s*{_US_STATE_CODE}\s+\d{{5}}(?:-\d{{4}})?\b"
 )
 
-# Código postal español válido (01000-52999) + localidad/provincia (con guion o espacio simple,
+# Código postal español válido (01000-52999) + localidad/provincia (con guion, punto, coma o espacio simple,
 # sin saltar huecos de columna de 2+ espacios ni tragarse etiquetas como "NIF:").
 _ES_CP_WORD = r"[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑa-záéíóúüñ'-]{1,25}"
 _POSTAL_CITY_RE = re.compile(
-    rf"\b(?:0[1-9]|[1-4]\d|5[0-2])\d{{3}}(?:[ \t]?[-–][ \t]?|[ \t])"
+    rf"\b(?:0[1-9]|[1-4]\d|5[0-2])\d{{3}}(?:[ \t]?[-–.,][ \t]?|[ \t])"
     rf"{_ES_CP_WORD}(?:(?:[ \t](?:de|del|da|do|dos|das|la|las|los|e|i|y))?[ \t]{_ES_CP_WORD}|[-–]{_ES_CP_WORD}){{0,4}}"
+    rf"(?:[.,][ \t]{_ES_CP_WORD})?"
     rf"(?:[ \t]\([A-ZÁÉÍÓÚÜÑa-záéíóúüñ \t]{{2,30}}\))?"
 )
 _STREET_ADDR_RE = re.compile(
