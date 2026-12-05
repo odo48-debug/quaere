@@ -159,3 +159,38 @@ class TestDeterministicTokenization:
         assert "123-45-6789" in restored
         assert "94-1687665" in restored
         assert "021000021" in restored
+
+    def test_spanish_invoice_standalone_name_and_addresses(
+        self, service: PresidioService
+    ) -> None:
+        invoice = (
+            "José Antonio Fernández Davila\n"
+            "Avd. Florida, 125 7ºA\n"
+            "36210 - Vigo    NIF: 12345678Z\n\n"
+            "Fra 07/26\n"
+            "    Fecha: 18-03-2026\n\n"
+            "Embalajes Ejemplo, SL\n"
+            "A46103834\n"
+            "36450 Salvaterra de Miño-Pontevedra\n\n"
+            "Honorarios devengados por los servicios de tasación prestados    300\n"
+        )
+        res = service.redact(invoice, language="es")
+        for secret in (
+            "José Antonio Fernández Davila",
+            "Avd. Florida, 125 7ºA",
+            "36210 - Vigo",
+            "12345678Z",
+            "A46103834",
+            "36450 Salvaterra de Miño-Pontevedra",
+        ):
+            assert secret not in res.redacted_text, f"Leaked: {secret} in:\n{res.redacted_text}"
+
+        assert "[PERSON_1]" in res.redacted_text
+        assert "[DNI_1]" in res.redacted_text
+        assert "[CIF_1]" in res.redacted_text
+        # "NIF:" no debe ser tragado por el código postal anterior
+        assert "NIF: [DNI_1]" in res.redacted_text
+        # El nombre societario con SL y el concepto no deben enmascararse como PERSON
+        assert "Embalajes Ejemplo, SL" in res.redacted_text
+        assert "Honorarios devengados" in res.redacted_text
+

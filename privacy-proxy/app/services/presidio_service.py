@@ -242,11 +242,15 @@ class PresidioService:
 
     @staticmethod
     def _try_build_engine(settings: Settings) -> Tuple[Any, List[str]]:
+        import logging
+
         from presidio_analyzer import AnalyzerEngine
         from presidio_analyzer.nlp_engine import NlpEngineProvider
         from presidio_analyzer.recognizers import CreditCardRecognizer, EmailRecognizer
 
         from ..recognizers.es_recognizers import build_custom_recognizers
+
+        logging.getLogger("presidio-analyzer").setLevel(logging.ERROR)
 
         languages = settings.supported_language_list
         nlp_configuration = {
@@ -260,9 +264,8 @@ class PresidioService:
         engine = AnalyzerEngine(
             nlp_engine=nlp_engine,
             supported_languages=languages,
-            log_level="ERROR",
         )
-        # Reconocedores personalizados (DNI/NIE, CIF, IBAN, teléfono ES)
+        # Reconocedores personalizados (DNI/NIE, CIF, IBAN, teléfono ES, SSN, EIN, ITIN, ABA, teléfono US)
         for recognizer in build_custom_recognizers(tuple(languages)):
             engine.registry.add_recognizer(recognizer)
         # Built-ins de patrón garantizados para español e inglés
@@ -309,6 +312,13 @@ class PresidioService:
                 AnalyzerHit(r.start, r.end, r.entity_type, float(r.score))
                 for r in results
             ]
+            # Complementar spaCy con nuestras heurísticas exactas de direcciones/cabeceras
+            # (p. ej. "Avd. Florida, 125 7ºA", "36450 Salvaterra de Miño-Pontevedra",
+            # "APELLIDO1 APELLIDO2, NOMBRE").
+            extra_wanted = [e for e in wanted if e in {"PERSON", "LOCATION"}]
+            if extra_wanted:
+                for m in self.regex_engine.analyze(text, language, extra_wanted):
+                    hits.append(AnalyzerHit(m.start, m.end, m.entity_type, m.score))
         elif self.engine_kind == "presidio-manual":
             hits = self._analyze_manual(text, language, wanted)
             ner_wanted = [e for e in wanted if e in {"PERSON", "LOCATION"}]

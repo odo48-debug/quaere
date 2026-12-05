@@ -92,8 +92,16 @@ _BORDER_PERSON_RE = re.compile(
     rf"(?:herederos\s+de\s+)?({_NAME_WORD}\s+{_NAME_WORD}(?:\s+{_NAME_WORD})?)\b"
 )
 
+# 5) Nombre completo en línea independiente (cabeceras de facturas, cartas, nóminas)
+# Ej.: "José Antonio Fernández Davila" (2-4 palabras en Title Case, sin dígitos ni puntuación societaria)
+_TC_WORD = r"[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ'-]{1,22}"
+_STANDALONE_PERSON_LINE_RE = re.compile(
+    rf"^[ \t]*({_TC_WORD}(?:[ \t]+(?:de|del|la|las|los|y)[ \t]+|[ \t]+){_TC_WORD}(?:[ \t]+(?:de|del|la|las|los|y)[ \t]+{_TC_WORD}|[ \t]+{_TC_WORD}){{0,2}})[ \t]*$",
+    flags=re.MULTILINE,
+)
+
 _PERSON_STOPWORDS = {
-    "CALLE", "AVENIDA", "AVDA", "PLAZA", "BARRIO", "CAMINO", "CARRETERA",
+    "CALLE", "AVENIDA", "AVDA", "AVD", "PLAZA", "BARRIO", "CAMINO", "CARRETERA",
     "FINCA", "REGISTRO", "NOTA", "SIMPLE", "INFORMATIVA", "TOMO", "LIBRO",
     "FOLIO", "ALTA", "FRENTE", "NORTE", "SUR", "ESTE", "OESTE", "DERECHA",
     "IZQUIERDA", "PARROQUIA", "MUNICIPIO", "DESCRIPCION", "CARGAS",
@@ -105,6 +113,16 @@ _PERSON_STOPWORDS = {
     "DOCUMENTOS", "PENDIENTES", "DESPACHO", "INFORMACION", "BASICA",
     "PROTECCION", "DATOS", "CARACTER", "PERSONAL", "RESPONSABLE", "TRATAMIENTO",
     "FINALIDAD", "BASE", "JURIDICA", "NO", "CONSTA", "ESPANA", "ESPAÑA",
+    # Stopwords societarias y fiscales en español (evita falsos positivos en empresas/etiquetas)
+    "SL", "SA", "SLU", "SAU", "SLL", "SC", "CB", "SOCIEDAD", "LIMITADA",
+    "ANONIMA", "EMBALAJES", "SERVICIOS", "CONSTRUCCIONES", "INMOBILIARIA",
+    "ASESORIA", "CONSULTORIA", "BANCO", "CAJA", "FACTURA", "FRA", "NOMINA",
+    "CONTRATO", "FECHA", "SUMA", "TOTAL", "SUBTOTAL", "IVA", "IRPF",
+    "RETENCION", "HONORARIOS", "CONCEPTO", "IMPORTE", "CUOTA", "RECIBO",
+    "SALARIOS", "EMPRESA", "TRABAJADOR", "CLIENTE", "EMISOR", "PROVEEDOR",
+    "NIF", "CIF", "DNI", "NIE", "IBAN", "CUENTA", "PAGO", "ABONO",
+    "ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO",
+    "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE",
     # Stopwords corporativas y documentales US/EN
     "LLC", "INC", "CORP", "CORPORATION", "LTD", "COMPANY", "LP", "LLP", "PLLC",
     "SYSTEMS", "TECHNOLOGIES", "SOLUTIONS", "SERVICES", "GROUP", "PARTNERS",
@@ -135,12 +153,19 @@ _US_CITY_STATE_ZIP_RE = re.compile(
     rf"\b[A-Z][A-Za-z.'-]+(?:[ \t]+[A-Z][A-Za-z.'-]+){{0,2}},\s*{_US_STATE_CODE}\s+\d{{5}}(?:-\d{{4}})?\b"
 )
 
+# Código postal español válido (01000-52999) + localidad/provincia (con guion o espacio simple,
+# sin saltar huecos de columna de 2+ espacios ni tragarse etiquetas como "NIF:").
+_ES_CP_WORD = r"[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑa-záéíóúüñ'-]{1,25}"
 _POSTAL_CITY_RE = re.compile(
-    r"\b\d{5}\s*[-–]\s*[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑa-záéíóúüñ\s]{1,35}(?:\([A-ZÁÉÍÓÚÜÑa-záéíóúüñ\s]{2,30}\))?"
+    rf"\b(?:0[1-9]|[1-4]\d|5[0-2])\d{{3}}(?:[ \t]?[-–][ \t]?|[ \t])"
+    rf"{_ES_CP_WORD}(?:(?:[ \t](?:de|del|da|do|dos|das|la|las|los|e|i|y))?[ \t]{_ES_CP_WORD}|[-–]{_ES_CP_WORD}){{0,4}}"
+    rf"(?:[ \t]\([A-ZÁÉÍÓÚÜÑa-záéíóúüñ \t]{{2,30}}\))?"
 )
 _STREET_ADDR_RE = re.compile(
-    r"\b(?:Calle|C/|Avda\.?|Avenida|Plaza|Pl\.|Paseo|Camino|Barrio|Urb\.?|Urbanización|Carretera|Ctra\.?|Ronda|Travesía|Polígono)\s+"
-    r"[A-ZÁÉÍÓÚÜÑ][^\n;]{2,55}?(?:,\s*(?:nº|núm\.?|num\.?)?\s*\d+[^\n;]{0,16}|\s+\d+[A-Za-zºª]*)",
+    r"\b(?:Calle|C/|C\.|Cl\.|Avda\.?|Avd\.?|Av\.|Avenida|Plaza|Pl\.|Pza\.?|Paseo|Pso\.?|"
+    r"Camino|Barrio|Urb\.?|Urbanización|Carretera|Ctra\.?|Ronda|Travesía|Polígono|Pol\.?(?:\s+Ind\.?)?|"
+    r"R[úu]a|Carrer|Estrada|Lugar|Lg\.?)\s+"
+    r"[A-ZÁÉÍÓÚÜÑ][^\n;]{2,55}?(?:,\s*(?:nº|núm\.?|num\.?)?\s*\d+[^\n;]{0,18}|\s+\d+[A-Za-zºª]*(?:\s+\d+[ºª][A-Za-z]?)?)",
     flags=re.IGNORECASE,
 )
 _ADMIN_LOC_RE = re.compile(
@@ -289,6 +314,7 @@ class RegexEngine:
                 (_LABEL_PERSON_RE, 0.84),
                 (_COMMA_PERSON_RE, 0.83),
                 (_BORDER_PERSON_RE, 0.80),
+                (_STANDALONE_PERSON_LINE_RE, 0.76),
             ):
                 for m in pattern.finditer(text):
                     val = m.group(1)

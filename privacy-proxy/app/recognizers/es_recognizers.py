@@ -93,13 +93,12 @@ if PRESIDIO_AVAILABLE:
         ) -> None:
             patterns = [Pattern(name=f"{entity_type} pattern", regex=regex, score=score)]
             super().__init__(
+                supported_entity=entity_type,
                 name=name,
-                supported_entities=[entity_type],
                 patterns=patterns,
                 supported_language=language,
-                description=description,
-                score=score,
             )
+            self._description = description
             self._validator = validator
             self._context_before_re = context_before_re
 
