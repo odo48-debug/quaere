@@ -187,6 +187,7 @@ def create_app() -> FastAPI:
                 "nlp": {
                     "engine": service.engine_kind,
                     "models_loaded": service.loaded_models,
+                    "fallback_reason": service.fallback_reason,
                     "supported_languages": settings.supported_language_list,
                     "default_entities": [
                         "PERSON",

@@ -100,6 +100,14 @@ _STANDALONE_PERSON_LINE_RE = re.compile(
     flags=re.MULTILINE,
 )
 
+# 6) Nombres en MAYÚSCULAS sin coma en cabeceras o celdas de tabla (separadas por 2+ espacios)
+# Ej.: "FERNANDEZ DAVILA JOSE ANTONIO" o "1001804F26    PEREZ PORTELA BORJA    SOUTO-GULANS,15,"
+_UPPER_NAME_WORD = r"[A-ZÁÉÍÓÚÜÑ]{2,20}"
+_UPPER_CELL_PERSON_RE = re.compile(
+    rf"(?:^|[ \t]{{2,}})({_UPPER_NAME_WORD}(?:[ \t]{_UPPER_NAME_WORD}){{2,3}})(?=[ \t]{{2,}}|$)",
+    flags=re.MULTILINE,
+)
+
 _PERSON_STOPWORDS = {
     "CALLE", "AVENIDA", "AVDA", "AVD", "PLAZA", "BARRIO", "CAMINO", "CARRETERA",
     "FINCA", "REGISTRO", "NOTA", "SIMPLE", "INFORMATIVA", "TOMO", "LIBRO",
@@ -116,11 +124,13 @@ _PERSON_STOPWORDS = {
     # Stopwords societarias y fiscales en español (evita falsos positivos en empresas/etiquetas)
     "SL", "SA", "SLU", "SAU", "SLL", "SC", "CB", "SOCIEDAD", "LIMITADA",
     "ANONIMA", "EMBALAJES", "SERVICIOS", "CONSTRUCCIONES", "INMOBILIARIA",
-    "ASESORIA", "CONSULTORIA", "BANCO", "CAJA", "FACTURA", "FRA", "NOMINA",
-    "CONTRATO", "FECHA", "SUMA", "TOTAL", "SUBTOTAL", "IVA", "IRPF",
-    "RETENCION", "HONORARIOS", "CONCEPTO", "IMPORTE", "CUOTA", "RECIBO",
-    "SALARIOS", "EMPRESA", "TRABAJADOR", "CLIENTE", "EMISOR", "PROVEEDOR",
-    "NIF", "CIF", "DNI", "NIE", "IBAN", "CUENTA", "PAGO", "ABONO",
+    "ASESORIA", "CONSULTORIA", "BANCO", "BANCARIA", "CORPORACION", "CAJA",
+    "CAIXA", "ABANCA", "BBVA", "SANTANDER", "SABADELL", "BANKINTER",
+    "TASACION", "CORRESPONDIENTES", "POBLACION", "DIRECCION", "NUMERO", "PAG",
+    "FACTURA", "FRA", "NOMINA", "CONTRATO", "FECHA", "SUMA", "TOTAL", "SUBTOTAL",
+    "IVA", "IRPF", "RETENCION", "HONORARIOS", "CONCEPTO", "IMPORTE", "CUOTA",
+    "RECIBO", "SALARIOS", "EMPRESA", "TRABAJADOR", "CLIENTE", "EMISOR",
+    "PROVEEDOR", "NIF", "CIF", "DNI", "NIE", "IBAN", "CUENTA", "PAGO", "ABONO",
     "ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO",
     "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE",
     # Stopwords corporativas y documentales US/EN
@@ -163,10 +173,10 @@ _POSTAL_CITY_RE = re.compile(
     rf"(?:[ \t]\([A-ZÁÉÍÓÚÜÑa-záéíóúüñ \t]{{2,30}}\))?"
 )
 _STREET_ADDR_RE = re.compile(
-    r"\b(?:Calle|C/|C\.|Cl\.|Avda\.?|Avd\.?|Av\.|Avenida|Plaza|Pl\.|Pza\.?|Paseo|Pso\.?|"
+    r"\b(?:Calle|C/|C\.|Cl\.?|Avda\.?|Avd\.?|Av\.|Avenida|Plaza|Pl\.|Pza\.?|Paseo|Pso\.?|"
     r"Camino|Barrio|Urb\.?|Urbanización|Carretera|Ctra\.?|Ronda|Travesía|Polígono|Pol\.?(?:\s+Ind\.?)?|"
-    r"R[úu]a|Carrer|Estrada|Lugar|Lg\.?)\s+"
-    r"[A-ZÁÉÍÓÚÜÑ][^\n;]{2,55}?(?:,\s*(?:nº|núm\.?|num\.?)?\s*\d+[^\n;]{0,18}|\s+\d+[A-Za-zºª]*(?:\s+\d+[ºª][A-Za-z]?)?)",
+    r"R[úu]a|Carrer|Estrada|Lugar|Lg\.?)[ \t]+"
+    r"[A-ZÁÉÍÓÚÜÑ](?:(?!  )[^\n;]){2,55}?(?:,[ \t]*(?:nº|núm\.?|num\.?)?[ \t]*\d+(?:(?!  )[^\n;]){0,18}|[ \t]+\d+[A-Za-zºª]*(?:[ \t]+\d+[ºª][A-Za-z]?)?)",
     flags=re.IGNORECASE,
 )
 _ADMIN_LOC_RE = re.compile(
@@ -316,6 +326,7 @@ class RegexEngine:
                 (_COMMA_PERSON_RE, 0.83),
                 (_BORDER_PERSON_RE, 0.80),
                 (_STANDALONE_PERSON_LINE_RE, 0.76),
+                (_UPPER_CELL_PERSON_RE, 0.75),
             ):
                 for m in pattern.finditer(text):
                     val = m.group(1)

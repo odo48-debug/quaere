@@ -230,4 +230,41 @@ class TestDeterministicTokenization:
         assert restored["customer"]["address"] == 'Calle "Mayor", 4\nMadrid'
         assert restored["customer"]["tags"] == ["12345678Z", "vip"]
 
+    def test_all_caps_spanish_table_names_and_cl_address(
+        self, service: PresidioService
+    ) -> None:
+        table_doc = (
+            "MENDOZA SILVA CARLOS ANTONIO\n"
+            "CL Príncipe de Vergara, 43 7ª\n"
+            "SOCIEDAD DE TASACION, S.A.\n"
+            "DNI/NIF 12345678Z\n"
+            "HONORARIOS CORRESPONDIENTES A NOVIEMBRE 2026\n"
+            "Descripción    Cliente    Dirección    Población    Honorarios\n"
+            "1001804F26    PEREZ PORTELA BORJA    Calle Sol, 15    VIGO    107.00\n"
+            "1077869V26    ABANCA CORPORACION BANCARIA SA    Plaza Mayor, 4    LUGO    60.00\n"
+            "2049714H26    JUSTE ALONSO JÓNATHAN    Avd. Mar, 8    PONTEVEDRA    157.25\n"
+            "3090843U26    BANCO BILBAO VIZCAYA ARGENTARIA SA    CL Sur, 12    MADRID    120.00\n"
+            "4037841V26    PARADA PINOS FRANCISCO MIGUEL    Rúa Nova, 3    VIGO    98.00\n"
+        )
+        res = service.redact(table_doc, language="es")
+        for secret in (
+            "MENDOZA SILVA CARLOS ANTONIO",
+            "CL Príncipe de Vergara, 43 7ª",
+            "PEREZ PORTELA BORJA",
+            "JUSTE ALONSO JÓNATHAN",
+            "PARADA PINOS FRANCISCO MIGUEL",
+            "12345678Z",
+        ):
+            assert secret not in res.redacted_text, f"Leaked: {secret} in:\n{res.redacted_text}"
+
+        # Bancos, sociedades e importes deben conservarse intactos (sin comerse dígitos)
+        assert "SOCIEDAD DE TASACION, S.A." in res.redacted_text
+        assert "ABANCA CORPORACION BANCARIA SA" in res.redacted_text
+        assert "BANCO BILBAO VIZCAYA ARGENTARIA SA" in res.redacted_text
+        assert "107.00" in res.redacted_text
+        assert "157.25" in res.redacted_text
+        assert "120.00" in res.redacted_text
+        assert "98.00" in res.redacted_text
+
+
 

@@ -180,6 +180,7 @@ class PresidioService:
         manual_recognizers: Optional[List[Any]] = None,
         loaded_models: Optional[List[str]] = None,
         regex_engine: Optional[RegexEngine] = None,
+        fallback_reason: Optional[str] = None,
     ) -> None:
         self.settings = settings
         self.engine_kind = engine_kind
@@ -187,6 +188,7 @@ class PresidioService:
         self.manual_recognizers = manual_recognizers or []
         self.loaded_models = loaded_models or []
         self.regex_engine = regex_engine or RegexEngine()
+        self.fallback_reason = fallback_reason
 
     # ------------------------------------------------------------------ build
     @classmethod
@@ -198,6 +200,7 @@ class PresidioService:
         except ImportError:
             presidio_available = False
 
+        fallback_reason: Optional[str] = None
         if presidio_available:
             # 1) Intentar el engine completo (spaCy es/en + Presidio)
             try:
@@ -213,6 +216,7 @@ class PresidioService:
                     loaded_models=models,
                 )
             except Exception as exc:
+                fallback_reason = f"presidio: {exc}"
                 logger.warning(
                     "presidio.engine_failed_fallback",
                     extra={"event_data": {"reason": str(exc)}},
@@ -229,16 +233,34 @@ class PresidioService:
                         settings,
                         engine_kind="presidio-manual",
                         manual_recognizers=recognizers,
+                        fallback_reason=fallback_reason,
                     )
             except Exception as exc:
+                fallback_reason = f"{fallback_reason}; manual: {exc}" if fallback_reason else f"manual: {exc}"
                 logger.warning(
                     "presidio.manual_failed_fallback",
                     extra={"event_data": {"reason": str(exc)}},
                 )
+        else:
+            fallback_reason = "presidio_analyzer not installed"
 
         # 3) Contingencia regex pura
-        logger.info("presidio.regex_engine", extra={"event_data": {}})
-        return cls(settings, engine_kind="regex")
+        logger.info("presidio.regex_engine", extra={"event_data": {"reason": fallback_reason}})
+        return cls(settings, engine_kind="regex", fallback_reason=fallback_reason)
+
+    @staticmethod
+    def _import_builtin_recognizers() -> Tuple[Any, Any]:
+        try:
+            from presidio_analyzer.predefined_recognizers import (
+                CreditCardRecognizer,
+                EmailRecognizer,
+            )
+        except ImportError:
+            from presidio_analyzer.recognizers import (  # type: ignore[no-redef]
+                CreditCardRecognizer,
+                EmailRecognizer,
+            )
+        return CreditCardRecognizer, EmailRecognizer
 
     @staticmethod
     def _try_build_engine(settings: Settings) -> Tuple[Any, List[str]]:
@@ -246,10 +268,10 @@ class PresidioService:
 
         from presidio_analyzer import AnalyzerEngine
         from presidio_analyzer.nlp_engine import NlpEngineProvider
-        from presidio_analyzer.recognizers import CreditCardRecognizer, EmailRecognizer
 
         from ..recognizers.es_recognizers import build_custom_recognizers
 
+        CreditCardRecognizer, EmailRecognizer = PresidioService._import_builtin_recognizers()
         logging.getLogger("presidio-analyzer").setLevel(logging.ERROR)
 
         languages = settings.supported_language_list
@@ -276,10 +298,9 @@ class PresidioService:
 
     @staticmethod
     def _build_manual_recognizers(settings: Settings) -> List[Any]:
-        from presidio_analyzer.recognizers import CreditCardRecognizer, EmailRecognizer
-
         from ..recognizers.es_recognizers import build_custom_recognizers
 
+        CreditCardRecognizer, EmailRecognizer = PresidioService._import_builtin_recognizers()
         languages = tuple(settings.supported_language_list)
         recognizers: List[Any] = list(build_custom_recognizers(languages))
         for lang in languages:
