@@ -48,8 +48,8 @@ class Settings(BaseSettings):
     vault_key_prefix: str = "pp:vault"
 
     # --- NLP / Presidio ---
-    spacy_model_es: str = "es_core_news_md"
-    spacy_model_en: str = "en_core_web_md"
+    spacy_model_es: str = "es_core_news_sm"
+    spacy_model_en: str = "en_core_web_sm"
     default_language: str = "es"
     supported_languages: str = "es,en"
 
