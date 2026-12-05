@@ -17,7 +17,7 @@ Si `presidio-analyzer` no está instalado, el módulo se importa igualmente y
 from __future__ import annotations
 
 import re
-from typing import Callable, List, Optional
+from typing import Any, Callable, List, Optional
 
 from .validators import (
     validate_ccc,
@@ -102,9 +102,18 @@ if PRESIDIO_AVAILABLE:
             self._validator = validator
             self._context_before_re = context_before_re
 
-        def analyze(self, text, language=None, nlp_artifacts=None, **kwargs):  # type: ignore[no-untyped-def]
+        def analyze(
+            self,
+            text: str,
+            entities: List[str],
+            nlp_artifacts: Any = None,
+            regex_flags: Optional[int] = None,
+        ):  # type: ignore[no-untyped-def]
             results = super().analyze(
-                text=text, language=language, nlp_artifacts=nlp_artifacts, **kwargs
+                text=text,
+                entities=entities,
+                nlp_artifacts=nlp_artifacts,
+                regex_flags=regex_flags,
             )
             kept = []
             for result in results:
