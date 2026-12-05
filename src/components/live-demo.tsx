@@ -1,8 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { ENTITY_COLORS } from "@/lib/entities";
-import { RedactedDocument } from "@/components/redacted-document";
 import { useLocale } from "@/lib/i18n";
 
 type DemoDoc = {
@@ -269,33 +268,54 @@ Box 1 Wages: $142,500.00 · Box 2 Fed Tax Withheld: $24,890.00`,
   },
 ];
 
+const TOKEN_SPLIT_RE = /(\[[A-Z]+_\d+\])/g;
+
+function RenderTokens({
+  text,
+  mapping,
+}: {
+  text: string;
+  mapping: Record<string, { value: string; type: string }>;
+}) {
+  return (
+    <>
+      {text.split(TOKEN_SPLIT_RE).map((part, i) => {
+        const entry = mapping[part];
+        if (!entry) return <span key={i}>{part}</span>;
+        const color = ENTITY_COLORS[entry.type] ?? "#34d399";
+        return (
+          <span
+            key={i}
+            className="mx-px rounded px-1.5 py-px font-mono font-semibold"
+            style={{
+              backgroundColor: `${color}26`,
+              color,
+              border: `1px solid ${color}55`,
+            }}
+          >
+            {part}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
 export function LiveDemo() {
   const { locale } = useLocale();
   const isEn = locale === "en";
   const examples = isEn ? EXAMPLES_EN : EXAMPLES_ES;
 
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [aiView, setAiView] = useState<"bars" | "tokens">("bars");
   const [decrypted, setDecrypted] = useState(false);
   const [showTable, setShowTable] = useState(false);
 
   const safeIdx = selectedIdx < examples.length ? selectedIdx : 0;
   const doc = examples[safeIdx];
 
-  const flatMapping = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(doc.mapping).map(([token, info]) => [token, info.value]),
-      ),
-    [doc],
-  );
-
-  const tokenTypes = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(doc.mapping).map(([token, info]) => [token, info.type]),
-      ),
-    [doc],
+  const restoredResult = Object.entries(doc.mapping).reduce(
+    (acc, [token, info]) => acc.replaceAll(token, info.value),
+    doc.aiTemplate,
   );
 
   return (
@@ -395,36 +415,13 @@ export function LiveDemo() {
                 Claude · GPT · Gemini · Bedrock
               </p>
             </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setAiView((v) => (v === "bars" ? "tokens" : "bars"))}
-                className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-0.5 text-[10px] font-semibold text-slate-300 transition hover:border-sky-500/50 hover:text-sky-200"
-              >
-                {aiView === "bars"
-                  ? isEn
-                    ? "🏷️ Show tags"
-                    : "🏷️ Ver etiquetas"
-                  : isEn
-                    ? "⬛ Black bars"
-                    : "⬛ Ver tachado"}
-              </button>
-              <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">
-                {isEn ? "0 real PII sent" : "0 datos reales"}
-              </span>
-            </div>
+            <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">
+              {isEn ? "0 real PII sent" : "0 datos reales"}
+            </span>
           </div>
 
-          <div className="mt-4 flex-1 rounded-xl border border-slate-800 bg-slate-900/90 p-4">
-            <RedactedDocument
-              key={`${locale}-${doc.id}-${aiView}`}
-              redactedText={doc.redactedText}
-              mapping={flatMapping}
-              tokenTypes={tokenTypes}
-              mode={aiView}
-              locale={locale}
-              className="text-[12px] leading-[1.75] text-slate-300"
-            />
+          <div className="mt-4 flex-1 whitespace-pre-wrap rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-[12px] leading-relaxed text-slate-300">
+            <RenderTokens text={doc.redactedText} mapping={doc.mapping} />
           </div>
           <p className="mt-3 text-[11px] text-slate-500">
             {isEn
@@ -473,18 +470,13 @@ export function LiveDemo() {
             </span>
           </div>
 
-          <div className="mt-4 flex-1 overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/90 p-4">
-            <RedactedDocument
-              key={`${locale}-${doc.id}-res`}
-              redactedText={doc.aiTemplate}
-              mapping={flatMapping}
-              tokenTypes={tokenTypes}
-              mode={decrypted ? "revealed" : "bars"}
-              locale={locale}
-              onTokenClick={() => setDecrypted((v) => !v)}
-              className="text-[12px] leading-[1.75] text-emerald-200"
-            />
-          </div>
+          <pre className="mt-4 flex-1 overflow-x-auto whitespace-pre-wrap rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-[12px] leading-relaxed text-emerald-200">
+            {decrypted ? (
+              restoredResult
+            ) : (
+              <RenderTokens text={doc.aiTemplate} mapping={doc.mapping} />
+            )}
+          </pre>
 
           <button
             type="button"

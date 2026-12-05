@@ -101,18 +101,19 @@ export default function HomePage() {
           <div className="mx-auto max-w-3xl text-center">
             <h1 className="text-[clamp(2rem,4.6vw,3.3rem)] font-bold leading-[1.1] tracking-tight text-white">
               {isEn
-                ? "Analyze and extract document data with AI "
-                : "Analiza y extrae datos de documentos con IA "}
+                ? "Use AI with your documents "
+                : "Usa IA con tus documentos "}
               <span className="bg-gradient-to-r from-emerald-400 to-teal-300 bg-clip-text text-transparent">
                 {isEn
-                  ? "without exposing sensitive PII to the model"
-                  : "sin que el modelo vea los datos sensibles"}
+                  ? "without sending sensitive data"
+                  : "sin enviarle datos personales"}
               </span>
+
             </h1>
             <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg">
               {isEn
-                ? "We extract text from your PDFs and images, mask PII with reversible placeholders, and return the lookup table so you can call any LLM and restore real values on your side."
-                : "Extraemos el texto de tus PDFs e imágenes, ocultamos la PII con etiquetas reversibles y te devolvemos la tabla de equivalencias para que llames al LLM que quieras y restaures los datos en tu lado."}
+                ? "Detect and mask sensitive data before sending it to the model. You retrieve real values in the response."
+                : "Detecta y sustituye datos sensibles por etiquetas antes de que lleguen al modelo. Tú recuperas los valores reales en la respuesta."}
             </p>
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
               <a
