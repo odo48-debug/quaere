@@ -1,4 +1,4 @@
-/** Shared entity metadata, Spanish document templates, and API types aligned with privacy-proxy. */
+/** Shared entity metadata, ES/US document templates, and API types aligned with privacy-proxy. */
 
 export const ENTITY_COLORS: Record<string, string> = {
   ES_DNI: "#34d399",
@@ -7,6 +7,11 @@ export const ENTITY_COLORS: Record<string, string> = {
   EU_IBAN: "#2dd4bf",
   IBAN_CODE: "#2dd4bf",
   ES_CCC: "#fb923c",
+  US_SSN: "#34d399",
+  US_ITIN: "#a3e635",
+  US_EIN: "#22d3ee",
+  US_ABA_ROUTING: "#2dd4bf",
+  US_PHONE: "#fb7185",
   PERSON: "#38bdf8",
   LOCATION: "#a78bfa",
   EMAIL: "#fbbf24",
@@ -24,6 +29,11 @@ export const ENTITY_LABELS: Record<string, string> = {
   EU_IBAN: "IBAN",
   IBAN_CODE: "IBAN",
   ES_CCC: "CCC",
+  US_SSN: "SSN (EE. UU.)",
+  US_ITIN: "ITIN (EE. UU.)",
+  US_EIN: "EIN (EE. UU.)",
+  US_ABA_ROUTING: "ABA Routing",
+  US_PHONE: "Teléfono EE. UU.",
   PERSON: "Persona",
   LOCATION: "Dirección / Lugar",
   EMAIL: "Email",
@@ -32,16 +42,48 @@ export const ENTITY_LABELS: Record<string, string> = {
   CREDIT_CARD: "Tarjeta",
 };
 
+export const ENTITY_LABELS_EN: Record<string, string> = {
+  US_SSN: "SSN",
+  US_ITIN: "ITIN",
+  US_EIN: "EIN",
+  US_ABA_ROUTING: "ABA Routing",
+  US_PHONE: "US Phone",
+  ES_DNI: "Spanish DNI",
+  ES_NIE: "Spanish NIE",
+  ES_CIF: "Spanish CIF",
+  EU_IBAN: "EU IBAN",
+  IBAN_CODE: "IBAN",
+  ES_CCC: "Spanish CCC",
+  PERSON: "Person",
+  LOCATION: "Address / Location",
+  EMAIL: "Email",
+  PHONE_NUMBER: "Phone",
+  ES_PHONE: "Spanish Phone",
+  CREDIT_CARD: "Credit Card",
+};
+
+export function getEntityLabel(type: string, locale: "es" | "en" = "es"): string {
+  if (locale === "en") {
+    return ENTITY_LABELS_EN[type] ?? ENTITY_LABELS[type] ?? type;
+  }
+  return ENTITY_LABELS[type] ?? ENTITY_LABELS_EN[type] ?? type;
+}
+
 export const PLAYGROUND_ENTITY_TYPES: string[] = [
   "ES_DNI",
   "ES_NIE",
   "ES_CIF",
   "EU_IBAN",
   "ES_CCC",
+  "US_SSN",
+  "US_ITIN",
+  "US_EIN",
+  "US_ABA_ROUTING",
   "PERSON",
   "LOCATION",
   "EMAIL",
   "ES_PHONE",
+  "US_PHONE",
   "PHONE_NUMBER",
   "CREDIT_CARD",
 ];
@@ -53,6 +95,9 @@ export type DocumentTemplateId =
   | "contrato"
   | "nomina"
   | "identidad"
+  | "w9"
+  | "us_invoice"
+  | "w2_1099"
   | "custom";
 
 export const SPANISH_DOCUMENT_TEMPLATES: Array<{

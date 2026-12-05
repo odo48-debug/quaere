@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ENTITY_COLORS,
-  ENTITY_LABELS,
+  getEntityLabel,
   type BackendHealth,
   type RedactDocumentResponse,
 } from "@/lib/entities";
 import { RedactedTokensText } from "@/components/tokenized-text";
+import { useLocale } from "@/lib/i18n";
 
 function isSupportedDocument(file: File): boolean {
   const lower = file.name.toLowerCase();
@@ -19,6 +20,9 @@ function isSupportedDocument(file: File): boolean {
 }
 
 export default function DocumentConsolePage() {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
+
   const [health, setHealth] = useState<BackendHealth | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
 
@@ -50,14 +54,16 @@ export default function DocumentConsolePage() {
       } catch {
         if (!active) return;
         setHealth(null);
-        setHealthError("No se pudo conectar con privacy-proxy.");
+        setHealthError(
+          isEn ? "Could not connect to privacy-proxy." : "No se pudo conectar con privacy-proxy.",
+        );
       }
     }
     void loadHealth();
     return () => {
       active = false;
     };
-  }, []);
+  }, [isEn]);
 
   useEffect(() => {
     return () => {
@@ -68,7 +74,11 @@ export default function DocumentConsolePage() {
   function handleSelectFile(next: File) {
     setError(null);
     if (!isSupportedDocument(next)) {
-      setError("Formato no soportado. Sube un PDF o una imagen (PNG, JPG, WEBP, TIFF, BMP).");
+      setError(
+        isEn
+          ? "Unsupported format. Upload a PDF or image (PNG, JPG, WEBP, TIFF, BMP)."
+          : "Formato no soportado. Sube un PDF o una imagen (PNG, JPG, WEBP, TIFF, BMP).",
+      );
       return;
     }
     if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
@@ -89,7 +99,7 @@ export default function DocumentConsolePage() {
     try {
       const form = new FormData();
       form.append("file", file, file.name);
-      form.append("language", "es");
+      form.append("language", locale);
 
       const res = await fetch("/api/proxy/redact", {
         method: "POST",
@@ -99,7 +109,7 @@ export default function DocumentConsolePage() {
       if (!res.ok) throw new Error(data?.detail ?? `Error ${res.status}`);
       setResult(data as RedactDocumentResponse);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error desconocido");
+      setError(err instanceof Error ? err.message : isEn ? "Unknown error" : "Error desconocido");
     } finally {
       setBusy(false);
     }
@@ -111,7 +121,7 @@ export default function DocumentConsolePage() {
       setCopied(key);
       setTimeout(() => setCopied(null), 1600);
     } catch {
-      setError("No se pudo copiar al portapapeles.");
+      setError(isEn ? "Could not copy to clipboard." : "No se pudo copiar al portapapeles.");
     }
   }
 
@@ -139,15 +149,27 @@ export default function DocumentConsolePage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
-            POST /v1/redact · Sin claves de LLM
+            {isEn ? "POST /v1/redact · Zero LLM keys required" : "POST /v1/redact · Sin claves de LLM"}
           </p>
           <h1 className="mt-1 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-            Extrae texto y oculta los datos sensibles de tu documento
+            {isEn
+              ? "Extract text and mask sensitive PII from your document"
+              : "Extrae texto y oculta los datos sensibles de tu documento"}
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-400">
-            Sube un PDF (digital o escaneado) o una imagen. Obtendrás el texto limpio con etiquetas
-            para enviarlo al LLM que quieras y tu tabla de equivalencias (<code className="text-slate-300">mapping</code>)
-            para restaurar los datos en tu lado.
+            {isEn ? (
+              <>
+                Upload a digital or scanned PDF or image. You get clean placeholder-masked text ready
+                for any LLM plus your local lookup table (
+                <code className="text-slate-300">mapping</code>) to restore real values on your side.
+              </>
+            ) : (
+              <>
+                Sube un PDF (digital o escaneado) o una imagen. Obtendrás el texto limpio con
+                etiquetas para enviarlo al LLM que quieras y tu tabla de equivalencias (
+                <code className="text-slate-300">mapping</code>) para restaurar los datos en tu lado.
+              </>
+            )}
           </p>
         </div>
 
@@ -155,11 +177,11 @@ export default function DocumentConsolePage() {
           {health ? (
             <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 font-mono text-xs text-emerald-200">
               <span className="size-2 rounded-full bg-emerald-400" />
-              Motor {health.nlp.engine} · OCR {health.ocr?.engine ?? "off"}
+              {isEn ? "Engine" : "Motor"} {health.nlp.engine} · OCR {health.ocr?.engine ?? "off"}
             </span>
           ) : (
             <span className="inline-flex rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-300">
-              {healthError ?? "Conectando…"}
+              {healthError ?? (isEn ? "Connecting…" : "Conectando…")}
             </span>
           )}
         </div>
@@ -204,12 +226,20 @@ export default function DocumentConsolePage() {
           />
           <p className="text-3xl">{imagePreviewUrl ? "🖼️" : file ? "✅" : "📄"}</p>
           <p className="mt-2 text-sm font-semibold text-slate-100">
-            {file ? file.name : "Arrastra un PDF o imagen (PNG, JPG, WEBP) o haz clic aquí"}
+            {file
+              ? file.name
+              : isEn
+                ? "Drop a PDF or image (PNG, JPG, WEBP) or click to browse"
+                : "Arrastra un PDF o imagen (PNG, JPG, WEBP) o haz clic aquí"}
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {file
-              ? `${(file.size / 1024).toFixed(1)} KB · listo para extraer texto y ocultar PII`
-              : "Notas simples, facturas, nóminas, contratos o fotos de documentos de identidad."}
+              ? isEn
+                ? `${(file.size / 1024).toFixed(1)} KB · ready to extract text and mask PII (${locale.toUpperCase()})`
+                : `${(file.size / 1024).toFixed(1)} KB · listo para extraer texto y ocultar PII (${locale.toUpperCase()})`
+              : isEn
+                ? "W-9s, W-2s, 1099s, ACH invoices, contracts, medical intake forms, or ID scans."
+                : "Notas simples, facturas, nóminas, contratos o fotos de documentos de identidad."}
           </p>
         </div>
 
@@ -218,7 +248,7 @@ export default function DocumentConsolePage() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={imagePreviewUrl}
-              alt={file?.name ?? "Documento"}
+              alt={file?.name ?? (isEn ? "Document" : "Documento")}
               className="mx-auto max-h-48 rounded-lg object-contain"
             />
           </div>
@@ -226,8 +256,17 @@ export default function DocumentConsolePage() {
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-slate-500">
-            En producción despliega <code className="text-slate-300">privacy-proxy/</code> en tu
-            propia infraestructura para que el archivo nunca salga de tu red.
+            {isEn ? (
+              <>
+                In production, deploy <code className="text-slate-300">privacy-proxy/</code> inside
+                your own VPC so files never leave your private network.
+              </>
+            ) : (
+              <>
+                En producción despliega <code className="text-slate-300">privacy-proxy/</code> en tu
+                propia infraestructura para que el archivo nunca salga de tu red.
+              </>
+            )}
           </p>
           <button
             type="button"
@@ -235,7 +274,13 @@ export default function DocumentConsolePage() {
             disabled={!file || busy}
             className="rounded-xl bg-emerald-500 px-6 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {busy ? "Extrayendo y ocultando PII…" : "🛡️ Extraer y ocultar datos sensibles"}
+            {busy
+              ? isEn
+                ? "Extracting & masking PII…"
+                : "Extrayendo y ocultando PII…"
+              : isEn
+                ? "🛡️ Extract & mask sensitive PII"
+                : "🛡️ Extraer y ocultar datos sensibles"}
           </button>
         </div>
       </div>
@@ -253,11 +298,20 @@ export default function DocumentConsolePage() {
           <div className="rounded-2xl border border-sky-500/30 bg-slate-900/60 p-5 lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="font-semibold text-white">1 · Lo que envías a tu IA</h2>
+                <h2 className="font-semibold text-white">
+                  {isEn ? "1 · What you send to your AI" : "1 · Lo que envías a tu IA"}
+                </h2>
                 <p className="mt-0.5 text-xs text-slate-400">
-                  {result.source_type.toUpperCase()} ({result.ocr_engine}) ·{" "}
-                  {result.pages.length} {result.pages.length === 1 ? "página" : "páginas"} ·{" "}
-                  {result.usage.entities_redacted} datos ocultados ·{" "}
+                  {result.source_type.toUpperCase()} ({result.ocr_engine}) · {result.pages.length}{" "}
+                  {isEn
+                    ? result.pages.length === 1
+                      ? "page"
+                      : "pages"
+                    : result.pages.length === 1
+                      ? "página"
+                      : "páginas"}{" "}
+                  · {result.usage.entities_redacted}{" "}
+                  {isEn ? "entities masked" : "datos ocultados"} ·{" "}
                   {result.usage.processing_time_ms} ms
                 </p>
               </div>
@@ -266,7 +320,13 @@ export default function DocumentConsolePage() {
                 onClick={() => void copyText("redacted", result.redacted_text)}
                 className="rounded-lg bg-sky-500/20 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/30"
               >
-                {copied === "redacted" ? "✓ Copiado" : "Copiar texto para tu IA"}
+                {copied === "redacted"
+                  ? isEn
+                    ? "✓ Copied"
+                    : "✓ Copiado"
+                  : isEn
+                    ? "Copy masked text for AI"
+                    : "Copiar texto para tu IA"}
               </button>
             </div>
 
@@ -278,7 +338,9 @@ export default function DocumentConsolePage() {
             </div>
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-              <span className="font-mono">Recibo: {result.audit_id}</span>
+              <span className="font-mono">
+                {isEn ? "Receipt" : "Recibo"}: {result.audit_id}
+              </span>
               <span className="font-mono">SHA-256: {result.document_sha256.slice(0, 16)}…</span>
             </div>
           </div>
@@ -287,9 +349,13 @@ export default function DocumentConsolePage() {
           <div className="rounded-2xl border border-emerald-500/30 bg-slate-900/60 p-5 lg:col-span-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="font-semibold text-white">2 · Tu tabla de equivalencias</h2>
+                <h2 className="font-semibold text-white">
+                  {isEn ? "2 · Your lookup table (mapping)" : "2 · Tu tabla de equivalencias"}
+                </h2>
                 <p className="mt-0.5 text-xs text-slate-400">
-                  Se queda en tu lado para restaurar la respuesta del LLM.
+                  {isEn
+                    ? "Stays on your side to restore real values in the LLM output."
+                    : "Se queda en tu lado para restaurar la respuesta del LLM."}
                 </p>
               </div>
               <div className="flex items-center gap-1.5">
@@ -298,7 +364,13 @@ export default function DocumentConsolePage() {
                   onClick={() => setRevealMapping((v) => !v)}
                   className="rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:border-slate-500 hover:text-white"
                 >
-                  {revealMapping ? "🔒 Ocultar" : "🔓 Mostrar valores"}
+                  {revealMapping
+                    ? isEn
+                      ? "🔒 Hide"
+                      : "🔒 Ocultar"
+                    : isEn
+                      ? "🔓 Reveal values"
+                      : "🔓 Mostrar valores"}
                 </button>
                 <button
                   type="button"
@@ -312,7 +384,9 @@ export default function DocumentConsolePage() {
 
             {mappingEntries.length === 0 ? (
               <p className="mt-4 rounded-xl border border-dashed border-slate-700 p-6 text-center text-xs text-slate-500">
-                No se detectó PII sensible en este documento.
+                {isEn
+                  ? "No sensitive PII detected in this document."
+                  : "No se detectó PII sensible en este documento."}
               </p>
             ) : (
               <div className="mt-4 max-h-[460px] space-y-2 overflow-auto">
@@ -337,7 +411,7 @@ export default function DocumentConsolePage() {
                           {token}
                         </span>
                         <span className="text-[11px] text-slate-500">
-                          {ENTITY_LABELS[etype] ?? etype}
+                          {getEntityLabel(etype, locale)}
                         </span>
                       </div>
                       <span className="truncate font-mono text-slate-200">

@@ -17,9 +17,20 @@ Si `presidio-analyzer` no está instalado, el módulo se importa igualmente y
 from __future__ import annotations
 
 import re
-from typing import Callable, List
+from typing import Callable, List, Optional
 
-from .validators import validate_ccc, validate_cif, validate_dni, validate_iban, validate_nie
+from .validators import (
+    validate_ccc,
+    validate_cif,
+    validate_dni,
+    validate_iban,
+    validate_nie,
+    validate_us_aba_routing,
+    validate_us_ein,
+    validate_us_itin,
+    validate_us_phone,
+    validate_us_ssn,
+)
 
 try:  # pragma: no cover - dependiente del entorno
     from presidio_analyzer import Pattern, PatternRecognizer
@@ -37,6 +48,18 @@ CIF_REGEX = r"(?<![\w])[ABCDEFGHJNPQRSUVW][\s\-]?\d{2}\.?\d{3}\.?\d{2}[\s\-]?[0-
 IBAN_REGEX = r"(?<![\w])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?(?![\w])"
 CCC_REGEX = r"(?<!\d)\d{4}(?:[\s-]\d{4}[\s-]\d{2}[\s-]\d{10}|\d{4}\d{2}\d{10})(?!\d)"
 ES_PHONE_REGEX = r"(?<!\d)(?:(?:\+|00)34[\s.-]?)?[5-9]\d{2}(?:[\s.-]?\d{3}){2}(?!\d)"
+
+# Patrones Estados Unidos (con separadores estándar para no colisionar con teléfonos ES de 9 cifras)
+US_SSN_REGEX = r"(?<![\d-])\d{3}(?:-\d{2}-\d{4}|\s\d{2}\s\d{4})(?![\d-])"
+US_ITIN_REGEX = r"(?<![\d-])9\d{2}(?:-\d{2}-\d{4}|\s\d{2}\s\d{4})(?![\d-])"
+US_EIN_REGEX = r"(?<![\d-])\d{2}-\d{7}(?![\d-])"
+US_ABA_ROUTING_REGEX = r"(?<![\d-])\d{9}(?![\d-])"
+US_ABA_CONTEXT_BEFORE_RE = re.compile(
+    r"(?i:\brouting(?:\s*(?:number|no\.?|#|transit))?|\baba\b|\bach\b|\brtn\b|\btransit(?:\s*(?:number|no\.?|#))?)\s*[:#-]?\s*$"
+)
+US_PHONE_REGEX = (
+    r"(?<![\d-])(?:\+1[\s.-]?)?(?:\([2-9]\d{2}\)[\s.-]?|[2-9]\d{2}[\s.-])[2-9]\d{2}[\s.-]\d{4}(?![\d-])"
+)
 
 ES_PHONE_DIGITS_RE = re.compile(r"\d")
 
@@ -66,6 +89,7 @@ if PRESIDIO_AVAILABLE:
             description: str,
             language: str = "es",
             score: float = 0.99,
+            context_before_re: Optional[re.Pattern[str]] = None,
         ) -> None:
             patterns = [Pattern(name=f"{entity_type} pattern", regex=regex, score=score)]
             super().__init__(
@@ -77,6 +101,7 @@ if PRESIDIO_AVAILABLE:
                 score=score,
             )
             self._validator = validator
+            self._context_before_re = context_before_re
 
         def analyze(self, text, language=None, nlp_artifacts=None, **kwargs):  # type: ignore[no-untyped-def]
             results = super().analyze(
@@ -84,6 +109,10 @@ if PRESIDIO_AVAILABLE:
             )
             kept = []
             for result in results:
+                if self._context_before_re is not None:
+                    prefix = text[max(0, result.start - 48) : result.start]
+                    if not self._context_before_re.search(prefix):
+                        continue
                 value = text[result.start : result.end]
                 if self._validator(value):
                     kept.append(result)
@@ -159,6 +188,62 @@ if PRESIDIO_AVAILABLE:
                     description="Teléfono español (móvil/fijo, opcional +34)",
                     language=lang,
                     score=0.85,
+                )
+            )
+            recognizers.append(
+                ValidatedPatternRecognizer(
+                    entity_type="US_SSN",
+                    name="US_SSN_Recognizer",
+                    regex=US_SSN_REGEX,
+                    validator=validate_us_ssn,
+                    description="US Social Security Number (SSA rules verified)",
+                    language=lang,
+                    score=0.99,
+                )
+            )
+            recognizers.append(
+                ValidatedPatternRecognizer(
+                    entity_type="US_ITIN",
+                    name="US_ITIN_Recognizer",
+                    regex=US_ITIN_REGEX,
+                    validator=validate_us_itin,
+                    description="US Individual Taxpayer Identification Number (IRS rules)",
+                    language=lang,
+                    score=0.99,
+                )
+            )
+            recognizers.append(
+                ValidatedPatternRecognizer(
+                    entity_type="US_EIN",
+                    name="US_EIN_Recognizer",
+                    regex=US_EIN_REGEX,
+                    validator=validate_us_ein,
+                    description="US Employer Identification Number (IRS campus prefix)",
+                    language=lang,
+                    score=0.96,
+                )
+            )
+            recognizers.append(
+                ValidatedPatternRecognizer(
+                    entity_type="US_ABA_ROUTING",
+                    name="US_ABA_ROUTING_Recognizer",
+                    regex=US_ABA_ROUTING_REGEX,
+                    validator=validate_us_aba_routing,
+                    description="US ABA Routing Transit Number (mod-10 checksum)",
+                    language=lang,
+                    score=0.98,
+                    context_before_re=US_ABA_CONTEXT_BEFORE_RE,
+                )
+            )
+            recognizers.append(
+                ValidatedPatternRecognizer(
+                    entity_type="US_PHONE",
+                    name="US_PHONE_Recognizer",
+                    regex=US_PHONE_REGEX,
+                    validator=validate_us_phone,
+                    description="US NANP phone number (+1 optional)",
+                    language=lang,
+                    score=0.88,
                 )
             )
         return recognizers

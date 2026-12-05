@@ -19,8 +19,25 @@ from .es_recognizers import (
     ES_PHONE_REGEX,
     IBAN_REGEX,
     NIE_REGEX,
+    US_ABA_CONTEXT_BEFORE_RE,
+    US_ABA_ROUTING_REGEX,
+    US_EIN_REGEX,
+    US_ITIN_REGEX,
+    US_PHONE_REGEX,
+    US_SSN_REGEX,
 )
-from .validators import validate_ccc, validate_cif, validate_dni, validate_iban, validate_nie
+from .validators import (
+    validate_ccc,
+    validate_cif,
+    validate_dni,
+    validate_iban,
+    validate_nie,
+    validate_us_aba_routing,
+    validate_us_ein,
+    validate_us_itin,
+    validate_us_phone,
+    validate_us_ssn,
+)
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
@@ -30,24 +47,38 @@ CIF_SPAN_RE = re.compile(CIF_REGEX)
 IBAN_SPAN_RE = re.compile(IBAN_REGEX)
 CCC_SPAN_RE = re.compile(CCC_REGEX)
 ES_PHONE_RE = re.compile(ES_PHONE_REGEX)
+US_SSN_SPAN_RE = re.compile(US_SSN_REGEX)
+US_SSN_LABELED_RE = re.compile(
+    r"(?i:\bSSN\b|Social\s+Security(?:\s+(?:Number|No\.?|#))?)\s*[:#-]?\s*(\d{9})(?![\d-])"
+)
+US_ITIN_SPAN_RE = re.compile(US_ITIN_REGEX)
+US_EIN_SPAN_RE = re.compile(US_EIN_REGEX)
+US_ABA_ROUTING_SPAN_RE = re.compile(US_ABA_ROUTING_REGEX)
+US_PHONE_SPAN_RE = re.compile(US_PHONE_REGEX)
 CARD_RE = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}\d(?!\d)")
 
-# --- Heurística para PERSON y LOCATION en español (sin spaCy) ---
+# --- Heurística para PERSON y LOCATION en español e inglés (sin spaCy) ---
 
 _NAME_WORD = r"[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑa-záéíóúüñ'-]{1,24}"
-_NAME_SEQ = rf"{_NAME_WORD}(?:\s+(?:de|del|la|las|los|y)\s+|\s+){_NAME_WORD}(?:\s+(?:de|del|la|las|los|y)\s+|\s+{_NAME_WORD}){{0,3}}"
+_NAME_PART = rf"(?:[A-Z]\.|{_NAME_WORD})"
+_NAME_SEQ = rf"{_NAME_WORD}(?:\s+(?:de|del|la|las|los|y)\s+|\s+){_NAME_PART}(?:\s+(?:de|del|la|las|los|y)\s+{_NAME_WORD}|\s+{_NAME_PART}){{0,3}}"
 
-# 1) Nombres tras tratamiento o cargo (don / doña / D. / Sr. / Notario...)
+# 1) Nombres tras tratamiento o cargo (ES + EN)
 _TITLE_PERSON_RE = re.compile(
-    rf"\b(?i:don|doña|d\.|dña\.|sr\.|sra\.|srta\.)\s+({_NAME_SEQ})\b"
+    rf"\b(?i:don|doña|d\.|dña\.|sr\.|sra\.|srta\.|mr\.|mrs\.|ms\.|miss|dr\.|prof\.|atty\.)\s+({_NAME_SEQ})"
 )
 
-# 2) Nombres tras etiquetas habituales en documentos registrales/contratos
+# 2) Nombres tras etiquetas habituales en documentos registrales/fiscales/contratos (ES + EN)
 _LABEL_PERSON_RE = re.compile(
     rf"(?i:expedida\s+por|formulada\s+por|solicitante|titular(?:es)?|propietario(?:s)?|"
     rf"comprador(?:es)?|vendedor(?:es)?|arrendador(?:es)?|arrendatario(?:s)?|"
-    rf"herederos\s+de|en\s+favor\s+de|otorgada\s+por)\s*:?\s*\n?\s*"
-    rf"({_NAME_WORD}(?:[ \t]+{_NAME_WORD}){{1,3}}(?:,[ \t]*{_NAME_WORD}(?:[ \t]+{_NAME_WORD}){{0,2}})?)"
+    rf"herederos\s+de|en\s+favor\s+de|otorgada\s+por|"
+    rf"taxpayer(?:\s+name)?|name\s+\(as\s+shown[^)\n]*\)|employee(?:\s+name)?|"
+    rf"recipient(?:\s+name)?|beneficiary|account\s+holder|patient(?:\s+name)?|"
+    rf"client(?:\s+name)?|customer(?:\s+name)?|contractor(?:\s+name)?|"
+    rf"landlord|tenant|buyer|seller|borrower|lender|prepared\s+by|signed\s+by|"
+    rf"authorized\s+representative|contact(?:\s+person|\s+name)?|attn)\s*:?\s*\n?\s*"
+    rf"({_NAME_WORD}(?:[ \t]+{_NAME_PART}){{1,3}}(?:,[ \t]*{_NAME_WORD}(?:[ \t]+{_NAME_PART}){{0,2}})?)"
 )
 
 # 3) Formato registral "APELLIDO1 APELLIDO2, NOMBRE" (en línea o partido en columnas)
@@ -74,9 +105,35 @@ _PERSON_STOPWORDS = {
     "DOCUMENTOS", "PENDIENTES", "DESPACHO", "INFORMACION", "BASICA",
     "PROTECCION", "DATOS", "CARACTER", "PERSONAL", "RESPONSABLE", "TRATAMIENTO",
     "FINALIDAD", "BASE", "JURIDICA", "NO", "CONSTA", "ESPANA", "ESPAÑA",
+    # Stopwords corporativas y documentales US/EN
+    "LLC", "INC", "CORP", "CORPORATION", "LTD", "COMPANY", "LP", "LLP", "PLLC",
+    "SYSTEMS", "TECHNOLOGIES", "SOLUTIONS", "SERVICES", "GROUP", "PARTNERS",
+    "HOLDINGS", "ENTERPRISES", "BANK", "NATIONAL", "ASSOCIATION", "INTERNAL",
+    "REVENUE", "SERVICE", "DEPARTMENT", "TREASURY", "FORM", "REQUEST",
+    "TAXPAYER", "IDENTIFICATION", "NUMBER", "CERTIFICATION", "INVOICE",
+    "STATEMENT", "WAGE", "TAX", "FEDERAL", "SOCIAL", "SECURITY", "STREET",
+    "AVENUE", "BOULEVARD", "ROAD", "DRIVE", "LANE", "SUITE", "FLOOR",
+    "APARTMENT", "BUILDING", "NORTH", "SOUTH", "EAST", "WEST", "STATES",
+    "AMERICA", "UNITED",
 }
 
-# --- Ubicaciones y domicilios en español ---
+# --- Ubicaciones y domicilios en español e inglés (US) ---
+
+_US_STATE_CODE = (
+    r"(?:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|"
+    r"MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|PR|RI|SC|SD|TN|TX|UT|VT|"
+    r"VA|WA|WV|WI|WY)"
+)
+_US_STREET_ADDR_RE = re.compile(
+    rf"\b\d{{1,6}}\s+(?:[NSEW]\.?\s+)?[A-Z][A-Za-z0-9.'-]{{1,25}}(?:[ \t]+[A-Z][A-Za-z0-9.'-]{{1,25}}){{0,3}}[ \t]+"
+    rf"(?:Street|St\.?|Avenue|Ave\.?|Boulevard|Blvd\.?|Road|Rd\.?|Drive|Dr\.?|Lane|Ln\.?|Way|Court|Ct\.?|Place|Pl\.?|Terrace|Ter\.?|Parkway|Pkwy\.?|Highway|Hwy\.?)"
+    rf"(?:[ \t]+(?:NW|NE|SW|SE|N|S|E|W))?"
+    rf"(?:,\s*(?:Suite|Ste\.?|Apt\.?|Apartment|Unit|Floor|Fl\.?|#)\s*[A-Za-z0-9-]+)?"
+    rf"(?:,\s*[A-Z][A-Za-z.'-]+(?:[ \t]+[A-Z][A-Za-z.'-]+){{0,2}},\s*{_US_STATE_CODE}\s+\d{{5}}(?:-\d{{4}})?)?"
+)
+_US_CITY_STATE_ZIP_RE = re.compile(
+    rf"\b[A-Z][A-Za-z.'-]+(?:[ \t]+[A-Z][A-Za-z.'-]+){{0,2}},\s*{_US_STATE_CODE}\s+\d{{5}}(?:-\d{{4}})?\b"
+)
 
 _POSTAL_CITY_RE = re.compile(
     r"\b\d{5}\s*[-–]\s*[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑa-záéíóúüñ\s]{1,35}(?:\([A-ZÁÉÍÓÚÜÑa-záéíóúüñ\s]{2,30}\))?"
@@ -184,6 +241,39 @@ class RegexEngine:
         if enabled("ES_PHONE"):
             for m in ES_PHONE_RE.finditer(text):
                 hits.append(PIIMatch(m.start(), m.end(), "ES_PHONE", 0.85, m.group()))
+        if enabled("US_SSN"):
+            for m in US_SSN_SPAN_RE.finditer(text):
+                if validate_us_ssn(m.group()):
+                    hits.append(PIIMatch(m.start(), m.end(), "US_SSN", 0.99, m.group()))
+            for m in US_SSN_LABELED_RE.finditer(text):
+                if validate_us_ssn(m.group(1)):
+                    hits.append(
+                        PIIMatch(m.start(1), m.end(1), "US_SSN", 0.98, m.group(1))
+                    )
+        if enabled("US_ITIN"):
+            for m in US_ITIN_SPAN_RE.finditer(text):
+                if validate_us_itin(m.group()):
+                    hits.append(PIIMatch(m.start(), m.end(), "US_ITIN", 0.99, m.group()))
+        if enabled("US_EIN"):
+            for m in US_EIN_SPAN_RE.finditer(text):
+                if validate_us_ein(m.group()):
+                    hits.append(PIIMatch(m.start(), m.end(), "US_EIN", 0.96, m.group()))
+        if enabled("US_ABA_ROUTING"):
+            for m in US_ABA_ROUTING_SPAN_RE.finditer(text):
+                prefix = text[max(0, m.start() - 48) : m.start()]
+                if US_ABA_CONTEXT_BEFORE_RE.search(prefix) and validate_us_aba_routing(
+                    m.group()
+                ):
+                    hits.append(
+                        PIIMatch(m.start(), m.end(), "US_ABA_ROUTING", 0.98, m.group())
+                    )
+        if enabled("US_PHONE") or enabled("PHONE_NUMBER"):
+            target_phone_type = "US_PHONE" if enabled("US_PHONE") else "PHONE_NUMBER"
+            for m in US_PHONE_SPAN_RE.finditer(text):
+                if validate_us_phone(m.group()):
+                    hits.append(
+                        PIIMatch(m.start(), m.end(), target_phone_type, 0.88, m.group())
+                    )
         if enabled("EMAIL"):
             for m in EMAIL_RE.finditer(text):
                 hits.append(PIIMatch(m.start(), m.end(), "EMAIL", 0.95, m.group()))
@@ -208,6 +298,10 @@ class RegexEngine:
                         )
 
         if enabled("LOCATION"):
+            for m in _US_STREET_ADDR_RE.finditer(text):
+                hits.append(PIIMatch(m.start(), m.end(), "LOCATION", 0.86, m.group()))
+            for m in _US_CITY_STATE_ZIP_RE.finditer(text):
+                hits.append(PIIMatch(m.start(), m.end(), "LOCATION", 0.85, m.group()))
             for m in _POSTAL_CITY_RE.finditer(text):
                 hits.append(PIIMatch(m.start(), m.end(), "LOCATION", 0.85, m.group()))
             for m in _STREET_ADDR_RE.finditer(text):

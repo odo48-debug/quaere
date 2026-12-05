@@ -1,4 +1,4 @@
-"""Validadores puros de identificadores españoles/europeos con dígito de control.
+"""Validadores puros de identificadores españoles, europeos y estadounidenses.
 
 Sin dependencias externas (testeables en aislamiento):
 
@@ -7,6 +7,11 @@ Sin dependencias externas (testeables en aislamiento):
 - CIF:  letra jurídica + 7 dígitos + control (dígito o letra JABCDEFGHI).
 - IBAN: formato + longitud por país + mod-97 (mover 4 primeros chars al final,
         letras a base 36, módulo 97 == 1).
+- US_SSN: 9 dígitos SSA (sin áreas 000, 666 ni 900-999, ni grupos/series en cero).
+- US_ITIN: 9 dígitos IRS comenzando por 9 con rango de grupo válido.
+- US_EIN: 9 dígitos IRS (XX-XXXXXXX) con prefijo de campus válido.
+- US_ABA_ROUTING: 9 dígitos bancarios Fedwire/ACH con prefijo Federal Reserve y checksum ABA mod-10.
+- US_PHONE: teléfono NANP de 10 dígitos (+1 opcional, NXX-NXX-XXXX).
 """
 
 from __future__ import annotations
@@ -156,3 +161,104 @@ def expected_cif_control(value: str) -> Optional[tuple]:
         total += n
     index = (10 - (total % 10)) % 10
     return str(index), CIF_CONTROL_LETTERS[index]
+
+
+# ---------------------------------------------------------------------------
+# Validadores Estados Unidos (SSN, ITIN, EIN, ABA Routing, NANP Phone)
+# ---------------------------------------------------------------------------
+
+US_EIN_VALID_PREFIXES = {
+    1, 2, 3, 4, 5, 6,
+    10, 11, 12, 13, 14, 15, 16,
+    20, 21, 22, 23, 24, 25, 26, 27,
+    30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+    40, 41, 42, 43, 44, 45, 46, 47, 48,
+    50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
+    60, 61, 62, 63, 64, 65, 66, 67, 68,
+    71, 72, 73, 74, 75, 76, 77,
+    80, 81, 82, 83, 84, 85, 86, 87, 88,
+    90, 91, 92, 93, 94, 95,
+    98, 99,
+}
+
+
+def validate_us_ssn(value: str) -> bool:
+    """US Social Security Number (SSA): 9 dígitos sin áreas 000, 666 ni 900-999."""
+    v = re.sub(r"[-.\s]", "", value.strip())
+    if not re.fullmatch(r"\d{9}", v):
+        return False
+    area = int(v[:3])
+    group = int(v[3:5])
+    serial = int(v[5:])
+    if area == 0 or area == 666 or area >= 900:
+        return False
+    if group == 0 or serial == 0:
+        return False
+    return True
+
+
+def validate_us_itin(value: str) -> bool:
+    """US Individual Taxpayer Identification Number (IRS): 9XX-XX-XXXX con rango oficial."""
+    v = re.sub(r"[-.\s]", "", value.strip())
+    if not re.fullmatch(r"9\d{8}", v):
+        return False
+    group = int(v[3:5])
+    serial = int(v[5:])
+    if serial == 0:
+        return False
+    valid_group = (
+        50 <= group <= 65
+        or 70 <= group <= 88
+        or 90 <= group <= 92
+        or 94 <= group <= 99
+    )
+    return valid_group
+
+
+def validate_us_ein(value: str) -> bool:
+    """US Employer Identification Number (IRS): XX-XXXXXXX con prefijo de campus válido."""
+    v = re.sub(r"[-.\s]", "", value.strip())
+    if not re.fullmatch(r"\d{9}", v):
+        return False
+    prefix = int(v[:2])
+    serial = int(v[2:])
+    if prefix not in US_EIN_VALID_PREFIXES or serial == 0:
+        return False
+    return True
+
+
+def validate_us_aba_routing(value: str) -> bool:
+    """US ABA Routing Transit Number: 9 dígitos con prefijo Fed y checksum mod-10 (3,7,1)."""
+    v = re.sub(r"[\s-]", "", value.strip())
+    if not re.fullmatch(r"\d{9}", v) or v == "000000000":
+        return False
+    prefix = int(v[:2])
+    valid_prefix = (
+        (1 <= prefix <= 12)
+        or (21 <= prefix <= 32)
+        or (61 <= prefix <= 72)
+        or prefix == 80
+    )
+    if not valid_prefix:
+        return False
+    d = [int(ch) for ch in v]
+    checksum = (
+        3 * (d[0] + d[3] + d[6])
+        + 7 * (d[1] + d[4] + d[7])
+        + (d[2] + d[5] + d[8])
+    )
+    return checksum % 10 == 0
+
+
+def validate_us_phone(value: str) -> bool:
+    """Teléfono estadounidense NANP: 10 dígitos (+1 opcional) con NXX válido."""
+    digits = "".join(re.findall(r"\d", value))
+    if len(digits) == 11 and digits.startswith("1"):
+        digits = digits[1:]
+    if len(digits) != 10:
+        return False
+    if digits[0] not in "23456789" or digits[3] not in "23456789":
+        return False
+    if digits[1:3] == "11":  # Excluir códigos de servicio N11 (911, 411, etc.)
+        return False
+    return True

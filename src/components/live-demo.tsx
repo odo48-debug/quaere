@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ENTITY_COLORS } from "@/lib/entities";
+import { useLocale } from "@/lib/i18n";
 
 type DemoDoc = {
   id: string;
@@ -13,7 +14,7 @@ type DemoDoc = {
   aiTemplate: string;
 };
 
-const EXAMPLES: DemoDoc[] = [
+const EXAMPLES_ES: DemoDoc[] = [
   {
     id: "nota_simple",
     label: "Nota Simple",
@@ -133,6 +134,140 @@ Cuenta abono: [IBAN_1]`,
   },
 ];
 
+const EXAMPLES_EN: DemoDoc[] = [
+  {
+    id: "w9",
+    label: "IRS Form W-9",
+    filename: "w9_contractor_sample.pdf",
+    originalParts: [
+      { text: "FORM W-9 · REQUEST FOR TAXPAYER ID (REV. 2026)\n" },
+      { text: "Taxpayer Name: " },
+      { text: "Michael R. Carter", type: "PERSON", token: "[PERSON_1]" },
+      { text: "\nBusiness Name: Horizon Cloud Analytics LLC\nAddress: " },
+      {
+        text: "742 Evergreen Terrace, Suite 200, Austin, TX 78701",
+        type: "LOCATION",
+        token: "[LOC_1]",
+      },
+      { text: "\nSSN: " },
+      { text: "123-45-6789", type: "US_SSN", token: "[SSN_1]" },
+      { text: " · Employer EIN: " },
+      { text: "94-1687665", type: "US_EIN", token: "[EIN_1]" },
+      { text: "\nContact: " },
+      { text: "m.carter@horizoncloud.io", type: "EMAIL", token: "[EMAIL_1]" },
+    ],
+    redactedText: `FORM W-9 · REQUEST FOR TAXPAYER ID (REV. 2026)
+Taxpayer Name: [PERSON_1]
+Business Name: Horizon Cloud Analytics LLC
+Address: [LOC_1]
+SSN: [SSN_1] · Employer EIN: [EIN_1]
+Contact: [EMAIL_1]`,
+    mapping: {
+      "[PERSON_1]": { value: "Michael R. Carter", type: "PERSON" },
+      "[LOC_1]": {
+        value: "742 Evergreen Terrace, Suite 200, Austin, TX 78701",
+        type: "LOCATION",
+      },
+      "[SSN_1]": { value: "123-45-6789", type: "US_SSN" },
+      "[EIN_1]": { value: "94-1687665", type: "US_EIN" },
+      "[EMAIL_1]": { value: "m.carter@horizoncloud.io", type: "EMAIL" },
+    },
+    aiTemplate: `{
+  "form_type": "IRS W-9",
+  "taxpayer_name": "[PERSON_1]",
+  "business_name": "Horizon Cloud Analytics LLC",
+  "address": "[LOC_1]",
+  "ssn": "[SSN_1]",
+  "ein": "[EIN_1]",
+  "email": "[EMAIL_1]"
+}`,
+  },
+  {
+    id: "us_invoice",
+    label: "US ACH Invoice",
+    filename: "ach_vendor_invoice.png",
+    originalParts: [
+      { text: "INVOICE #INV-2026-0842 · Date: 11/18/2026\n" },
+      { text: "VENDOR: Apex Cloud Systems Inc. · EIN " },
+      { text: "12-3456789", type: "US_EIN", token: "[EIN_1]" },
+      { text: "\nBILL TO: " },
+      { text: "Sarah J. Jenkins", type: "PERSON", token: "[PERSON_1]" },
+      { text: " · Phone " },
+      { text: "(415) 555-0198", type: "US_PHONE", token: "[PHONE_1]" },
+      { text: "\nEmail: " },
+      { text: "s.jenkins@northstarhealth.org", type: "EMAIL", token: "[EMAIL_1]" },
+      { text: "\nSubtotal: $8,400.00 · Tax: $693.00 · TOTAL: $9,093.00\nACH ABA Routing: " },
+      { text: "021000021", type: "US_ABA_ROUTING", token: "[ROUTING_1]" },
+    ],
+    redactedText: `INVOICE #INV-2026-0842 · Date: 11/18/2026
+VENDOR: Apex Cloud Systems Inc. · EIN [EIN_1]
+BILL TO: [PERSON_1] · Phone [PHONE_1]
+Email: [EMAIL_1]
+Subtotal: $8,400.00 · Tax: $693.00 · TOTAL: $9,093.00
+ACH ABA Routing: [ROUTING_1]`,
+    mapping: {
+      "[EIN_1]": { value: "12-3456789", type: "US_EIN" },
+      "[PERSON_1]": { value: "Sarah J. Jenkins", type: "PERSON" },
+      "[PHONE_1]": { value: "(415) 555-0198", type: "US_PHONE" },
+      "[EMAIL_1]": { value: "s.jenkins@northstarhealth.org", type: "EMAIL" },
+      "[ROUTING_1]": { value: "021000021", type: "US_ABA_ROUTING" },
+    },
+    aiTemplate: `{
+  "invoice_number": "INV-2026-0842",
+  "vendor_ein": "[EIN_1]",
+  "customer_contact": "[PERSON_1]",
+  "phone": "[PHONE_1]",
+  "email": "[EMAIL_1]",
+  "total_usd": "$9,093.00",
+  "aba_routing": "[ROUTING_1]"
+}`,
+  },
+  {
+    id: "w2",
+    label: "Form W-2",
+    filename: "w2_wage_statement.pdf",
+    originalParts: [
+      { text: "FORM W-2 · WAGE AND TAX STATEMENT 2026\n" },
+      { text: "EMPLOYER: Pacific Biotech Corp. · EIN " },
+      { text: "94-1687665", type: "US_EIN", token: "[EIN_1]" },
+      { text: "\nEMPLOYEE: " },
+      { text: "David K. Morales", type: "PERSON", token: "[PERSON_1]" },
+      { text: " · SSN " },
+      { text: "078-05-1120", type: "US_SSN", token: "[SSN_1]" },
+      { text: "\nResidence: " },
+      {
+        text: "1450 Market St, Apt 8B, San Francisco, CA 94103",
+        type: "LOCATION",
+        token: "[LOC_1]",
+      },
+      { text: "\nBox 1 Wages: $142,500.00 · Box 2 Fed Tax Withheld: $24,890.00" },
+    ],
+    redactedText: `FORM W-2 · WAGE AND TAX STATEMENT 2026
+EMPLOYER: Pacific Biotech Corp. · EIN [EIN_1]
+EMPLOYEE: [PERSON_1] · SSN [SSN_1]
+Residence: [LOC_1]
+Box 1 Wages: $142,500.00 · Box 2 Fed Tax Withheld: $24,890.00`,
+    mapping: {
+      "[EIN_1]": { value: "94-1687665", type: "US_EIN" },
+      "[PERSON_1]": { value: "David K. Morales", type: "PERSON" },
+      "[SSN_1]": { value: "078-05-1120", type: "US_SSN" },
+      "[LOC_1]": {
+        value: "1450 Market St, Apt 8B, San Francisco, CA 94103",
+        type: "LOCATION",
+      },
+    },
+    aiTemplate: `{
+  "tax_year": "2026",
+  "employer_ein": "[EIN_1]",
+  "employee_name": "[PERSON_1]",
+  "employee_ssn": "[SSN_1]",
+  "address": "[LOC_1]",
+  "box_1_wages": "$142,500.00",
+  "box_2_federal_withheld": "$24,890.00"
+}`,
+  },
+];
+
 const TOKEN_SPLIT_RE = /(\[[A-Z]+_\d+\])/g;
 
 function RenderTokens({
@@ -167,11 +302,16 @@ function RenderTokens({
 }
 
 export function LiveDemo() {
+  const { locale } = useLocale();
+  const isEn = locale === "en";
+  const examples = isEn ? EXAMPLES_EN : EXAMPLES_ES;
+
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [decrypted, setDecrypted] = useState(false);
   const [showTable, setShowTable] = useState(false);
 
-  const doc = EXAMPLES[selectedIdx];
+  const safeIdx = selectedIdx < examples.length ? selectedIdx : 0;
+  const doc = examples[safeIdx];
 
   const restoredResult = Object.entries(doc.mapping).reduce(
     (acc, [token, info]) => acc.replaceAll(token, info.value),
@@ -184,9 +324,9 @@ export function LiveDemo() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Ejemplo ficticio:
+            {isEn ? "Sample document:" : "Ejemplo ficticio:"}
           </span>
-          {EXAMPLES.map((item, idx) => (
+          {examples.map((item, idx) => (
             <button
               key={item.id}
               type="button"
@@ -195,7 +335,7 @@ export function LiveDemo() {
                 setDecrypted(false);
               }}
               className={`rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition ${
-                selectedIdx === idx
+                safeIdx === idx
                   ? "border-emerald-500/60 bg-emerald-500 text-slate-950"
                   : "border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-600 hover:text-white"
               }`}
@@ -210,7 +350,13 @@ export function LiveDemo() {
           onClick={() => setShowTable((v) => !v)}
           className="text-xs text-slate-400 underline-offset-4 hover:text-emerald-300 hover:underline"
         >
-          {showTable ? "Ocultar tabla de equivalencias" : "Ver tabla de equivalencias (mapping)"}
+          {showTable
+            ? isEn
+              ? "Hide lookup table"
+              : "Ocultar tabla de equivalencias"
+            : isEn
+              ? "View lookup table (mapping)"
+              : "Ver tabla de equivalencias (mapping)"}
         </button>
       </div>
 
@@ -221,12 +367,12 @@ export function LiveDemo() {
           <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
               <p className="text-xs font-bold uppercase tracking-wide text-rose-300">
-                1 · Tu documento
+                {isEn ? "1 · Your document" : "1 · Tu documento"}
               </p>
               <p className="mt-0.5 font-mono text-[11px] text-slate-500">{doc.filename}</p>
             </div>
             <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-rose-300">
-              Con PII real
+              {isEn ? "Contains raw PII" : "Con PII real"}
             </span>
           </div>
 
@@ -237,7 +383,9 @@ export function LiveDemo() {
               return (
                 <span
                   key={idx}
-                  title={`Se ocultará como ${part.token}`}
+                  title={
+                    isEn ? `Masked as ${part.token}` : `Se ocultará como ${part.token}`
+                  }
                   className="rounded px-1 py-px font-semibold text-white"
                   style={{
                     backgroundColor: `${color}30`,
@@ -250,8 +398,9 @@ export function LiveDemo() {
             })}
           </div>
           <p className="mt-3 text-[11px] text-slate-500">
-            Extraemos el texto del PDF o imagen y detectamos {Object.keys(doc.mapping).length} datos
-            sensibles.
+            {isEn
+              ? `We extract text from your PDF or scan and detect ${Object.keys(doc.mapping).length} sensitive entities.`
+              : `Extraemos el texto del PDF o imagen y detectamos ${Object.keys(doc.mapping).length} datos sensibles.`}
           </p>
         </div>
 
@@ -260,14 +409,14 @@ export function LiveDemo() {
           <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
               <p className="text-xs font-bold uppercase tracking-wide text-sky-300">
-                2 · Lo que ve la IA
+                {isEn ? "2 · What AI sees" : "2 · Lo que ve la IA"}
               </p>
               <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-                Claude · GPT · Gemini · Ollama
+                Claude · GPT · Gemini · Bedrock
               </p>
             </div>
             <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">
-              0 datos reales
+              {isEn ? "0 real PII sent" : "0 datos reales"}
             </span>
           </div>
 
@@ -275,7 +424,9 @@ export function LiveDemo() {
             <RenderTokens text={doc.redactedText} mapping={doc.mapping} />
           </div>
           <p className="mt-3 text-[11px] text-slate-500">
-            Envías solo este texto a tu modelo habitual. Tu API key de IA nunca pasa por nosotros.
+            {isEn
+              ? "Send only this masked text to your LLM. Your LLM API key never touches our servers."
+              : "Envías solo este texto a tu modelo habitual. Tu API key de IA nunca pasa por nosotros."}
           </p>
         </div>
 
@@ -290,10 +441,16 @@ export function LiveDemo() {
           <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
               <p className="text-xs font-bold uppercase tracking-wide text-emerald-400">
-                3 · Tu resultado
+                {isEn ? "3 · Your result" : "3 · Tu resultado"}
               </p>
               <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-                {decrypted ? "Datos restaurados en local" : "Respuesta de la IA con etiquetas"}
+                {decrypted
+                  ? isEn
+                    ? "Real values restored locally"
+                    : "Datos restaurados en local"
+                  : isEn
+                    ? "AI response with placeholders"
+                    : "Respuesta de la IA con etiquetas"}
               </p>
             </div>
             <span
@@ -303,7 +460,13 @@ export function LiveDemo() {
                   : "bg-slate-800 text-slate-300"
               }`}
             >
-              {decrypted ? "🔓 Desencriptado" : "🔒 Protegido"}
+              {decrypted
+                ? isEn
+                  ? "🔓 Decrypted"
+                  : "🔓 Desencriptado"
+                : isEn
+                  ? "🔒 Masked"
+                  : "🔒 Protegido"}
             </span>
           </div>
 
@@ -325,8 +488,12 @@ export function LiveDemo() {
             }`}
           >
             {decrypted
-              ? "🔒 Volver a ver con etiquetas"
-              : "🔑 Aplicar clave de desencriptación"}
+              ? isEn
+                ? "🔒 View masked placeholders again"
+                : "🔒 Volver a ver con etiquetas"
+              : isEn
+                ? "🔑 Apply decryption key"
+                : "🔑 Aplicar clave de desencriptación"}
           </button>
         </div>
       </div>
@@ -335,8 +502,17 @@ export function LiveDemo() {
       {showTable && (
         <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-            Tabla de equivalencias (<code className="text-emerald-300">mapping</code>) — se queda en
-            tu lado y nunca viaja al LLM
+            {isEn ? (
+              <>
+                Lookup table (<code className="text-emerald-300">mapping</code>) — stays on your
+                side and never reaches the LLM
+              </>
+            ) : (
+              <>
+                Tabla de equivalencias (<code className="text-emerald-300">mapping</code>) — se
+                queda en tu lado y nunca viaja al LLM
+              </>
+            )}
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {Object.entries(doc.mapping).map(([token, info]) => (

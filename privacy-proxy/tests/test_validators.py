@@ -11,6 +11,11 @@ from app.recognizers.validators import (
     validate_dni,
     validate_iban,
     validate_nie,
+    validate_us_aba_routing,
+    validate_us_ein,
+    validate_us_itin,
+    validate_us_phone,
+    validate_us_ssn,
 )
 
 
@@ -147,3 +152,133 @@ class TestCcc:
     )
     def test_invalid(self, ccc: str) -> None:
         assert not validate_ccc(ccc)
+
+
+class TestUsSsn:
+    @pytest.mark.parametrize(
+        "ssn",
+        [
+            "123-45-6789",
+            "123 45 6789",
+            "078-05-1120",
+            "456789123",
+        ],
+    )
+    def test_valid(self, ssn: str) -> None:
+        assert validate_us_ssn(ssn)
+
+    @pytest.mark.parametrize(
+        "ssn",
+        [
+            "000-45-6789",  # área 000 inválida
+            "666-45-6789",  # área 666 excluida por SSA
+            "900-45-6789",  # rango 900+ reservado a ITIN
+            "123-00-6789",  # grupo 00 inválido
+            "123-45-0000",  # serie 0000 inválida
+            "12345678",     # 8 dígitos
+        ],
+    )
+    def test_invalid(self, ssn: str) -> None:
+        assert not validate_us_ssn(ssn)
+
+
+class TestUsItin:
+    @pytest.mark.parametrize(
+        "itin",
+        [
+            "912-70-1234",
+            "945-55-9876",
+            "987 94 4321",
+        ],
+    )
+    def test_valid(self, itin: str) -> None:
+        assert validate_us_itin(itin)
+
+    @pytest.mark.parametrize(
+        "itin",
+        [
+            "123-70-1234",  # no empieza por 9
+            "912-40-1234",  # grupo 40 fuera de rangos ITIN IRS
+            "912-70-0000",  # serie 0000 inválida
+        ],
+    )
+    def test_invalid(self, itin: str) -> None:
+        assert not validate_us_itin(itin)
+
+
+class TestUsEin:
+    @pytest.mark.parametrize(
+        "ein",
+        [
+            "12-3456789",
+            "94-1687665",
+            "26-0095931",
+        ],
+    )
+    def test_valid(self, ein: str) -> None:
+        assert validate_us_ein(ein)
+
+    @pytest.mark.parametrize(
+        "ein",
+        [
+            "00-3456789",  # prefijo 00 inválido
+            "07-3456789",  # prefijo 07 no asignado por IRS
+            "79-3456789",  # prefijo 79 no asignado por IRS
+            "12-0000000",  # serie en ceros
+        ],
+    )
+    def test_invalid(self, ein: str) -> None:
+        assert not validate_us_ein(ein)
+
+
+class TestUsAbaRouting:
+    @pytest.mark.parametrize(
+        "routing",
+        [
+            "021000021",  # JPMorgan Chase (checksum 30 % 10 == 0)
+            "026009593",  # Bank of America (checksum 110 % 10 == 0)
+            "121000248",  # Wells Fargo (checksum 60 % 10 == 0)
+            "021000089",  # Citibank
+        ],
+    )
+    def test_valid(self, routing: str) -> None:
+        assert validate_us_aba_routing(routing)
+
+    @pytest.mark.parametrize(
+        "routing",
+        [
+            "021000022",  # falla checksum mod-10
+            "000000000",  # todo ceros
+            "551000027",  # prefijo 55 fuera de rangos Federal Reserve
+            "02100002",   # 8 dígitos
+        ],
+    )
+    def test_invalid(self, routing: str) -> None:
+        assert not validate_us_aba_routing(routing)
+
+
+class TestUsPhone:
+    @pytest.mark.parametrize(
+        "phone",
+        [
+            "(415) 555-0198",
+            "+1 (415) 555-0198",
+            "415-555-0198",
+            "212.555.0147",
+            "+1-512-555-0133",
+        ],
+    )
+    def test_valid(self, phone: str) -> None:
+        assert validate_us_phone(phone)
+
+    @pytest.mark.parametrize(
+        "phone",
+        [
+            "(115) 555-0198",  # área empieza por 1
+            "(911) 555-0198",  # N11 reservado
+            "(415) 155-0198",  # central empieza por 1
+            "612345678",       # teléfono español de 9 cifras
+        ],
+    )
+    def test_invalid(self, phone: str) -> None:
+        assert not validate_us_phone(phone)

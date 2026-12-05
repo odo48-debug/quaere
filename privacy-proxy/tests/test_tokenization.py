@@ -109,3 +109,53 @@ class TestDeterministicTokenization:
         assert "[DNI_1]" in res.redacted_text
         assert "[PERSON_1]" in res.redacted_text
         assert "[LOC_1]" in res.redacted_text
+
+    def test_us_w9_and_ach_invoice_tokenization_and_rehydration(
+        self, service: PresidioService
+    ) -> None:
+        us_doc = (
+            "Form W-9 — Request for Taxpayer Identification Number\n"
+            "Taxpayer Name: Michael R. Carter\n"
+            "Business Name: Horizon Cloud Analytics LLC\n"
+            "Address: 742 Evergreen Terrace, Suite 200, Austin, TX 78701\n"
+            "SSN: 123-45-6789 | Employer EIN: 94-1687665 | Backup ITIN: 912-70-1234\n"
+            "ACH Remittance — ABA Routing Number: 021000021\n"
+            "Contact: m.carter@horizoncloud.io | Phone: +1 (512) 555-0198 and (512) 555-0198."
+        )
+        res = service.redact(us_doc, language="en")
+        for secret in (
+            "Michael R. Carter",
+            "742 Evergreen Terrace",
+            "Austin, TX 78701",
+            "123-45-6789",
+            "94-1687665",
+            "912-70-1234",
+            "021000021",
+            "m.carter@horizoncloud.io",
+            "555-0198",
+        ):
+            assert secret not in res.redacted_text
+
+        assert "[PERSON_1]" in res.redacted_text
+        assert "[LOC_1]" in res.redacted_text
+        assert "[SSN_1]" in res.redacted_text
+        assert "[EIN_1]" in res.redacted_text
+        assert "[ITIN_1]" in res.redacted_text
+        assert "[ROUTING_1]" in res.redacted_text
+        assert "[EMAIL_1]" in res.redacted_text
+        assert "[PHONE_1]" in res.redacted_text
+        # +1 (512) 555-0198 y (512) 555-0198 comparten el mismo token determinista
+        assert res.redacted_text.count("[PHONE_1]") == 2
+        # El nombre de empresa con LLC no debe confundirse con PERSON
+        assert "Horizon Cloud Analytics LLC" in res.redacted_text
+
+        llm_json = (
+            '{"taxpayer":"[PERSON_1]","ssn":"[SSN_1]","ein":"[EIN_1]",'
+            '"routing":"[ROUTING_1]","phone":"[PHONE_1]","address":"[LOC_1]"}'
+        )
+        restored, replaced = service.rehydrate(llm_json, res.mapping)
+        assert replaced == 6
+        assert "Michael R. Carter" in restored
+        assert "123-45-6789" in restored
+        assert "94-1687665" in restored
+        assert "021000021" in restored

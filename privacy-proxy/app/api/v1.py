@@ -33,6 +33,7 @@ from ..services.llm_service import (
     LLMService,
     LLMUpstreamError,
     PRIVACY_EXTRACT_SYSTEM_PROMPT,
+    PRIVACY_EXTRACT_SYSTEM_PROMPT_EN,
 )
 from ..services.ocr_service import (
     SUPPORTED_IMAGE_CONTENT_TYPES,
@@ -258,7 +259,30 @@ DOCUMENT_TEMPLATES: Dict[str, str] = {
         "tipo_documento, numero_documento, nombre, apellidos, nacionalidad, "
         "fecha_nacimiento, fecha_validez y domicilio."
     ),
+    "w9": (
+        "Extract structured IRS Form W-9 fields: taxpayer_name, business_name, "
+        "federal_tax_classification, llc_tax_class, address, taxpayer_tin_ssn_or_ein, "
+        "certification_date, and contact_info."
+    ),
+    "us_invoice": (
+        "Extract structured US vendor invoice / ACH remittance fields: vendor_name, "
+        "vendor_ein, customer_name, customer_contact, invoice_number, issue_date, "
+        "due_date, line_items, subtotal, sales_tax, total_amount_usd, bank_name, "
+        "aba_routing_number, and ach_account_reference."
+    ),
+    "w2_1099": (
+        "Extract structured IRS Form W-2 / 1099 fields: tax_year, form_type, "
+        "employer_or_payer_name, employer_ein, employee_or_recipient_name, "
+        "recipient_ssn_or_tin, recipient_address, wages_or_nonemployee_compensation, "
+        "federal_income_tax_withheld, social_security_wages, medicare_wages, and state_tax_withheld."
+    ),
 }
+
+DOCUMENT_AUTO_PROMPT_EN = (
+    "Detect the document type and extract its key structured fields "
+    "(document_type, parties_or_holders, tax_or_id_numbers, bank_or_routing_numbers, "
+    "amounts, dates, addresses, and summary)."
+)
 
 
 # ---------------------------------------------------------------------------
@@ -926,7 +950,7 @@ async def extract_from_document(
     file: UploadFile = File(..., description="PDF o imagen (PNG, JPEG, WEBP, TIFF, BMP)"),
     template: str = Form(
         default="auto",
-        description="Plantilla documental española: auto | nota_simple | factura | contrato | nomina | identidad | custom",
+        description="Plantilla documental (ES/US): auto | nota_simple | factura | contrato | nomina | identidad | w9 | us_invoice | w2_1099 | custom",
     ),
     fields: Optional[str] = Form(
         default=None,
@@ -993,7 +1017,7 @@ async def extract_from_document(
             )
         pages = [ocr_text]
         ocr_pages = 1
-        combined = f"[Imagen OCR]\n{ocr_text}"
+        combined = f"[OCR Image]\n{ocr_text}" if language == "en" else f"[Imagen OCR]\n{ocr_text}"
     else:
         pages, ocr_pages, raw_bytes = await _extract_validated_pdf(
             file, language, ocr=ocr
@@ -1004,8 +1028,9 @@ async def extract_from_document(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="No se pudo extraer texto del PDF ni mediante OCR local.",
             )
+        page_label = "Page" if language == "en" else "Página"
         combined = "\n\n".join(
-            f"[Página {idx}]\n{page}" for idx, page in enumerate(pages, start=1)
+            f"[{page_label} {idx}]\n{page}" for idx, page in enumerate(pages, start=1)
         )
     ingest_ms = (time.perf_counter() - t_ingest_start) * 1000
     document_sha256 = hashlib.sha256(raw_bytes).hexdigest()
@@ -1028,34 +1053,56 @@ async def extract_from_document(
     )
     redact_ms = (time.perf_counter() - t_redact_start) * 1000
 
+    is_en = language == "en"
     if requested_fields:
         fields_instruction = (
-            "Extrae exactamente los siguientes campos: " + ", ".join(requested_fields) + "."
+            ("Extract the exact following fields: " if is_en else "Extrae exactamente los siguientes campos: ")
+            + ", ".join(requested_fields)
+            + "."
         )
+    elif tpl == "auto" and is_en:
+        fields_instruction = DOCUMENT_AUTO_PROMPT_EN
     else:
         fields_instruction = DOCUMENT_TEMPLATES.get(tpl, DOCUMENT_TEMPLATES["auto"])
 
-    format_instruction = (
-        "Devuelve ÚNICAMENTE un objeto JSON válido (sin texto adicional fuera del JSON)."
-        if fmt == "json"
-        else "Devuelve la información organizada en Markdown claro y conciso."
-    )
-    extra_notes = (
-        f"\nInstrucciones adicionales: {instructions.strip()}"
-        if instructions and instructions.strip()
-        else ""
-    )
+    if is_en:
+        format_instruction = (
+            "Return ONLY a valid JSON object (with no extra text outside the JSON)."
+            if fmt == "json"
+            else "Return the extracted information organized in clear, concise Markdown."
+        )
+        extra_notes = (
+            f"\nAdditional instructions: {instructions.strip()}"
+            if instructions and instructions.strip()
+            else ""
+        )
+        user_prompt = (
+            f"Pseudonymized document ({source_type.upper()}):\n\n"
+            f"{doc_result.redacted_text}\n\n"
+            f"---\nTask:\n{fields_instruction}\n{format_instruction}{extra_notes}"
+        )
+        sys_prompt = PRIVACY_EXTRACT_SYSTEM_PROMPT_EN
+    else:
+        format_instruction = (
+            "Devuelve ÚNICAMENTE un objeto JSON válido (sin texto adicional fuera del JSON)."
+            if fmt == "json"
+            else "Devuelve la información organizada en Markdown claro y conciso."
+        )
+        extra_notes = (
+            f"\nInstrucciones adicionales: {instructions.strip()}"
+            if instructions and instructions.strip()
+            else ""
+        )
+        user_prompt = (
+            f"Documento ({source_type.upper()}) pseudonimizado:\n\n"
+            f"{doc_result.redacted_text}\n\n"
+            f"---\nTarea:\n{fields_instruction}\n{format_instruction}{extra_notes}"
+        )
+        sys_prompt = PRIVACY_EXTRACT_SYSTEM_PROMPT
 
     llm_messages = [
-        {"role": "system", "content": PRIVACY_EXTRACT_SYSTEM_PROMPT},
-        {
-            "role": "user",
-            "content": (
-                f"Documento ({source_type.upper()}) pseudonimizado:\n\n"
-                f"{doc_result.redacted_text}\n\n"
-                f"---\nTarea:\n{fields_instruction}\n{format_instruction}{extra_notes}"
-            ),
-        },
+        {"role": "system", "content": sys_prompt},
+        {"role": "user", "content": user_prompt},
     ]
 
     effective_provider = x_llm_provider or provider
@@ -1105,9 +1152,9 @@ async def extract_from_document(
     rehydrate_ms = (time.perf_counter() - t_rehyd_start) * 1000
 
     split_pattern = (
-        r"\n\n(?=\[Página \d+\]\n)"
+        r"\n\n(?=\[(?:Página|Page) \d+\]\n)"
         if source_type == "pdf"
-        else r"\n\n(?=\[Imagen OCR\]\n)"
+        else r"\n\n(?=\[(?:Imagen OCR|OCR Image)\]\n)"
     )
     page_chunks = re.split(split_pattern, doc_result.redacted_text)
     page_metrics: List[PdfPageMetrics] = []

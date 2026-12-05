@@ -86,7 +86,7 @@ export function RedactedTokensText({
             key={`${segment}-${index}`}
             title={
               info
-                ? `${info.entity_type} · score ${info.score} · ${info.occurrences} apariciones`
+                ? `${info.entity_type} · score ${info.score} · ×${info.occurrences}`
                 : entityType
             }
             className="mx-px rounded-md px-1.5 py-px font-mono text-[0.92em] font-semibold"

@@ -36,6 +36,7 @@ DEFAULT_ENTITIES: List[str] = [
     "EMAIL",
     "PHONE_NUMBER",
     "ES_PHONE",
+    "US_PHONE",
     "CREDIT_CARD",
     "ES_DNI",
     "ES_NIE",
@@ -43,6 +44,10 @@ DEFAULT_ENTITIES: List[str] = [
     "EU_IBAN",
     "IBAN_CODE",
     "ES_CCC",
+    "US_SSN",
+    "US_ITIN",
+    "US_EIN",
+    "US_ABA_ROUTING",
 ]
 
 # Alias aceptados en el campo `entities` de la API.
@@ -54,6 +59,13 @@ ENTITY_ALIASES: Dict[str, str] = {
     "CCC": "ES_CCC",
     "CUENTA": "ES_CCC",
     "CUENTA_BANCARIA": "ES_CCC",
+    "SSN": "US_SSN",
+    "ITIN": "US_ITIN",
+    "EIN": "US_EIN",
+    "TIN": "US_SSN",
+    "ROUTING": "US_ABA_ROUTING",
+    "ABA": "US_ABA_ROUTING",
+    "ABA_ROUTING": "US_ABA_ROUTING",
     "PHONE": "PHONE_NUMBER",
     "TELEFONO": "PHONE_NUMBER",
     "TARJETA": "CREDIT_CARD",
@@ -61,13 +73,14 @@ ENTITY_ALIASES: Dict[str, str] = {
     "LUGAR": "LOCATION",
 }
 
-# Etiqueta corta usada dentro del token: [DNI_1], [IBAN_2]...
+# Etiqueta corta usada dentro del token: [DNI_1], [IBAN_2], [SSN_1]...
 TOKEN_LABELS: Dict[str, str] = {
     "PERSON": "PERSON",
     "LOCATION": "LOC",
     "EMAIL": "EMAIL",
     "PHONE_NUMBER": "PHONE",
     "ES_PHONE": "PHONE",
+    "US_PHONE": "PHONE",
     "CREDIT_CARD": "CARD",
     "ES_DNI": "DNI",
     "ES_NIE": "NIE",
@@ -75,6 +88,10 @@ TOKEN_LABELS: Dict[str, str] = {
     "EU_IBAN": "IBAN",
     "IBAN_CODE": "IBAN",
     "ES_CCC": "CCC",
+    "US_SSN": "SSN",
+    "US_ITIN": "ITIN",
+    "US_EIN": "EIN",
+    "US_ABA_ROUTING": "ROUTING",
     "URL": "URL",
 }
 
@@ -90,9 +107,14 @@ _COMPACT_TYPES = {
     "EU_IBAN",
     "IBAN_CODE",
     "ES_CCC",
+    "US_SSN",
+    "US_ITIN",
+    "US_EIN",
+    "US_ABA_ROUTING",
     "CREDIT_CARD",
     "PHONE_NUMBER",
     "ES_PHONE",
+    "US_PHONE",
 }
 
 
@@ -123,6 +145,11 @@ def normalize_entity_value(entity_type: str, value: str) -> str:
     collapsed = _WHITESPACE_RE.sub(" ", value).strip()
     if entity_type in _COMPACT_TYPES:
         collapsed = _STRIP_CHARS_RE.sub("", collapsed)
+        if entity_type == "US_PHONE":
+            if collapsed.startswith("+1") and len(collapsed) == 12:
+                collapsed = collapsed[2:]
+            elif collapsed.startswith("1") and len(collapsed) == 11:
+                collapsed = collapsed[1:]
     return collapsed.upper()
 
 
