@@ -1,0 +1,96 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: privacy-proxy-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
+    networks:
+      - internal
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: privacy-proxy-web
+    environment:
+      NODE_ENV: production
+      PRIVACY_PROXY_URL: http://api:8000
+      PRIVACY_PROXY_API_KEY: ${PRIVACY_PROXY_API_KEY}
+      DATABASE_URL: ${DATABASE_URL:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - internal
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./privacy-proxy
+      dockerfile: Dockerfile
+    container_name: privacy-proxy-api
+    environment:
+      PP_ENVIRONMENT: prod
+      PP_LOG_LEVEL: ${PP_LOG_LEVEL:-INFO}
+      PP_API_KEYS: ${PP_API_KEYS}
+      PP_VAULT_ENCRYPTION_KEY: ${PP_VAULT_ENCRYPTION_KEY}
+      PP_REDIS_URL: redis://redis:6379/0
+      PP_VAULT_TTL_SECONDS: ${PP_VAULT_TTL_SECONDS:-900}
+      PP_RATE_LIMIT_PER_MINUTE: ${PP_RATE_LIMIT_PER_MINUTE:-120}
+      PP_CORS_ORIGINS: ${PP_CORS_ORIGINS:-}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+    networks:
+      - internal
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: privacy-proxy-redis
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - internal
+    restart: unless-stopped
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:
+

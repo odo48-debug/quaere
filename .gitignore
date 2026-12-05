@@ -1,0 +1,29 @@
+# Secretos y variables de entorno
+.env
+.env.*
+!.env.example
+!.env.prod.example
+privacy-proxy/.env
+
+# Documentos reales o sensibles
+*.pdf
+
+# Dependencias y builds (Node / Next.js)
+node_modules/
+.next/
+out/
+
+# Entornos y artefactos Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Logs y archivos de sistema
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+

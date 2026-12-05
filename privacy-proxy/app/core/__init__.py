@@ -1,0 +1,1 @@
+"""Núcleo: configuración, seguridad, logging, Redis y metering."""

@@ -1,0 +1,1 @@
+"""Capa API: dependencias de seguridad y routers versionados."""

@@ -1,0 +1,169 @@
+"""Reconocedores personalizados de Presidio (España / Europa).
+
+`ValidatedPatternRecognizer` extiende `PatternRecognizer` y filtra los spans
+detectados aplicando el validador de dígito de control correspondiente, de
+forma que solo se reportan identificadores real y válidamente formados:
+
+- ES_DNI: DNI español (letra de control TRWAG...)
+- ES_NIE: NIE español (X/Y/Z)
+- ES_CIF: CIF/NIF de persona jurídica
+- EU_IBAN: IBAN europeo (mod-97)
+- ES_PHONE: teléfono español (móvil/fijo, con o sin +34)
+
+Si `presidio-analyzer` no está instalado, el módulo se importa igualmente y
+`build_custom_recognizers()` devuelve [] (el servicio cae al motor regex).
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Callable, List
+
+from .validators import validate_ccc, validate_cif, validate_dni, validate_iban, validate_nie
+
+try:  # pragma: no cover - dependiente del entorno
+    from presidio_analyzer import Pattern, PatternRecognizer
+
+    PRESIDIO_AVAILABLE = True
+except ImportError:  # pragma: no cover
+    PRESIDIO_AVAILABLE = False
+    Pattern = None  # type: ignore[assignment]
+    PatternRecognizer = object  # type: ignore[assignment,misc]
+
+# Patrones con contornos seguros para texto natural (aceptan puntos/guiones en IDs)
+DNI_REGEX = r"(?<![\w])(?:\d{8}|\d{1,2}\.\d{3}\.\d{3})[\s\-]?[A-HJ-NP-TV-Z](?![\w])"
+NIE_REGEX = r"(?<![\w])[XYZ][\s\-]?(?:\d{7}|\d\.\d{3}\.\d{3})[\s\-]?[A-HJ-NP-TV-Z](?![\w])"
+CIF_REGEX = r"(?<![\w])[ABCDEFGHJNPQRSUVW][\s\-]?\d{2}\.?\d{3}\.?\d{2}[\s\-]?[0-9A-J](?![\w])"
+IBAN_REGEX = r"(?<![\w])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?(?![\w])"
+CCC_REGEX = r"(?<!\d)\d{4}(?:[\s-]\d{4}[\s-]\d{2}[\s-]\d{10}|\d{4}\d{2}\d{10})(?!\d)"
+ES_PHONE_REGEX = r"(?<!\d)(?:(?:\+|00)34[\s.-]?)?[5-9]\d{2}(?:[\s.-]?\d{3}){2}(?!\d)"
+
+ES_PHONE_DIGITS_RE = re.compile(r"\d")
+
+
+def validate_es_phone(value: str) -> bool:
+    digits = ES_PHONE_DIGITS_RE.findall(value)
+    joined = "".join(digits)
+    if joined.startswith("0034"):
+        joined = joined[4:]
+    elif joined.startswith("34") and len(joined) == 11:
+        joined = joined[2:]
+    return len(joined) == 9 and joined[0] in "56789"
+
+
+if PRESIDIO_AVAILABLE:
+
+    class ValidatedPatternRecognizer(PatternRecognizer):  # type: ignore[misc,no-redef]
+        """PatternRecognizer que valida el dígito de control del span."""
+
+        def __init__(
+            self,
+            *,
+            entity_type: str,
+            name: str,
+            regex: str,
+            validator: Callable[[str], bool],
+            description: str,
+            language: str = "es",
+            score: float = 0.99,
+        ) -> None:
+            patterns = [Pattern(name=f"{entity_type} pattern", regex=regex, score=score)]
+            super().__init__(
+                name=name,
+                supported_entities=[entity_type],
+                patterns=patterns,
+                supported_language=language,
+                description=description,
+                score=score,
+            )
+            self._validator = validator
+
+        def analyze(self, text, language=None, nlp_artifacts=None, **kwargs):  # type: ignore[no-untyped-def]
+            results = super().analyze(
+                text=text, language=language, nlp_artifacts=nlp_artifacts, **kwargs
+            )
+            kept = []
+            for result in results:
+                value = text[result.start : result.end]
+                if self._validator(value):
+                    kept.append(result)
+            return kept
+
+    def build_custom_recognizers(
+        languages: tuple = ("es", "en"),
+    ) -> List:
+        """Crea los reconocedores personalizados para cada idioma soportado.
+
+        Los identificadores españoles también se registran para `en`: un DNI o
+        un IBAN español aparecen igual en textos ingleses.
+        """
+        recognizers: List = []
+        for lang in languages:
+            recognizers.append(
+                ValidatedPatternRecognizer(
+                    entity_type="ES_DNI",
+                    name="ES_DNI_Recognizer",
+                    regex=DNI_REGEX,
+                    validator=validate_dni,
+                    description="DNI español con letra de control verificada",
+                    language=lang,
+                )
+            )
+            recognizers.append(
+                ValidatedPatternRecognizer(
+                    entity_type="ES_NIE",
+                    name="ES_NIE_Recognizer",
+                    regex=NIE_REGEX,
+                    validator=validate_nie,
+                    description="NIE español (X/Y/Z) con letra de control verificada",
+                    language=lang,
+                )
+            )
+            recognizers.append(
+                ValidatedPatternRecognizer(
+                    entity_type="ES_CIF",
+                    name="ES_CIF_Recognizer",
+                    regex=CIF_REGEX,
+                    validator=validate_cif,
+                    description="CIF español con dígito/letra de control verificada",
+                    language=lang,
+                )
+            )
+            recognizers.append(
+                ValidatedPatternRecognizer(
+                    entity_type="EU_IBAN",
+                    name="EU_IBAN_Recognizer",
+                    regex=IBAN_REGEX,
+                    validator=validate_iban,
+                    description="IBAN europeo verificado con mod-97",
+                    language=lang,
+                )
+            )
+            recognizers.append(
+                ValidatedPatternRecognizer(
+                    entity_type="ES_CCC",
+                    name="ES_CCC_Recognizer",
+                    regex=CCC_REGEX,
+                    validator=validate_ccc,
+                    description="CCC bancaria española con doble control mod-11 verificado",
+                    language=lang,
+                    score=0.97,
+                )
+            )
+            recognizers.append(
+                ValidatedPatternRecognizer(
+                    entity_type="ES_PHONE",
+                    name="ES_PHONE_Recognizer",
+                    regex=ES_PHONE_REGEX,
+                    validator=validate_es_phone,
+                    description="Teléfono español (móvil/fijo, opcional +34)",
+                    language=lang,
+                    score=0.85,
+                )
+            )
+        return recognizers
+
+else:  # pragma: no cover
+
+    def build_custom_recognizers(languages: tuple = ("es", "en")) -> List:  # type: ignore(no-redef)
+        return []

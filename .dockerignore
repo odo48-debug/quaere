@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.git/
+privacy-proxy/
+.env
+.env.*
+*.pdf
+*.log
+npm-debug.log*
+

@@ -1,0 +1,48 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: privacy-proxy-api
+    ports:
+      - "8000:8000"
+    environment:
+      PP_ENVIRONMENT: ${PP_ENVIRONMENT:-dev}
+      PP_LOG_LEVEL: ${PP_LOG_LEVEL:-INFO}
+      PP_API_KEYS: ${PP_API_KEYS:-pp-dev-key-0001,pp-dev-key-0002}
+      PP_VAULT_ENCRYPTION_KEY: ${PP_VAULT_ENCRYPTION_KEY:-}
+      PP_REDIS_URL: redis://redis:6379/0
+      PP_VAULT_TTL_SECONDS: ${PP_VAULT_TTL_SECONDS:-900}
+      PP_RATE_LIMIT_PER_MINUTE: ${PP_RATE_LIMIT_PER_MINUTE:-120}
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: privacy-proxy-redis
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
