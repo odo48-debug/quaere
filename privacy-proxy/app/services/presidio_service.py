@@ -176,6 +176,7 @@ class PresidioService:
         settings: Settings,
         *,
         engine_kind: str = "regex",
+        onnx_engine: Any = None,
         analyzer_engine: Any = None,
         manual_recognizers: Optional[List[Any]] = None,
         loaded_models: Optional[List[str]] = None,
@@ -184,6 +185,7 @@ class PresidioService:
     ) -> None:
         self.settings = settings
         self.engine_kind = engine_kind
+        self.onnx_engine = onnx_engine
         self.analyzer_engine = analyzer_engine
         self.manual_recognizers = manual_recognizers or []
         self.loaded_models = loaded_models or []
@@ -193,58 +195,40 @@ class PresidioService:
     # ------------------------------------------------------------------ build
     @classmethod
     def build(cls, settings: Settings) -> "PresidioService":
-        try:
-            import presidio_analyzer  # noqa: F401
-
-            presidio_available = True
-        except ImportError:
-            presidio_available = False
-
         fallback_reason: Optional[str] = None
-        if presidio_available:
-            # 1) Intentar el engine completo (spaCy es/en + Presidio)
-            try:
-                engine, models = cls._try_build_engine(settings)
-                logger.info(
-                    "presidio.engine_ready",
-                    extra={"event_data": {"engine": "presidio", "models": models}},
-                )
-                return cls(
-                    settings,
-                    engine_kind="presidio",
-                    analyzer_engine=engine,
-                    loaded_models=models,
-                )
-            except Exception as exc:
-                fallback_reason = f"presidio: {exc}"
-                logger.warning(
-                    "presidio.engine_failed_fallback",
-                    extra={"event_data": {"reason": str(exc)}},
-                )
-            # 2) Recognizers de patrón ejecutados manualmente (sin spaCy)
-            try:
-                recognizers = cls._build_manual_recognizers(settings)
-                if recognizers:
-                    logger.info(
-                        "presidio.manual_ready",
-                        extra={"event_data": {"recognizers": len(recognizers)}},
-                    )
-                    return cls(
-                        settings,
-                        engine_kind="presidio-manual",
-                        manual_recognizers=recognizers,
-                        fallback_reason=fallback_reason,
-                    )
-            except Exception as exc:
-                fallback_reason = f"{fallback_reason}; manual: {exc}" if fallback_reason else f"manual: {exc}"
-                logger.warning(
-                    "presidio.manual_failed_fallback",
-                    extra={"event_data": {"reason": str(exc)}},
-                )
-        else:
-            fallback_reason = "presidio_analyzer not installed"
 
-        # 3) Contingencia regex pura
+        # 1) Motor principal de producción: Piiranha-v1 INT8 ONNX (PERSON/LOCATION)
+        #    + validadores matemáticos deterministas (DNI/NIE/CIF/IBAN/CCC/SSN/EIN/ABA/Luhn).
+        try:
+            from .onnx_pii_service import OnnxPiiEngine
+
+            onnx_engine = OnnxPiiEngine.load(
+                settings.onnx_model_dir,
+                score_threshold=settings.onnx_score_threshold,
+            )
+            logger.info(
+                "pii.onnx_ready",
+                extra={
+                    "event_data": {
+                        "engine": "onnx-piiranha",
+                        "model": onnx_engine.model_name,
+                    }
+                },
+            )
+            return cls(
+                settings,
+                engine_kind="onnx-piiranha",
+                onnx_engine=onnx_engine,
+                loaded_models=[onnx_engine.model_name],
+            )
+        except Exception as exc:
+            fallback_reason = f"onnx-piiranha: {exc}"
+            logger.warning(
+                "pii.onnx_unavailable_fallback",
+                extra={"event_data": {"reason": str(exc)}},
+            )
+
+        # 2) Contingencia regex pura (desarrollo local / tests ligeros sin modelo ONNX)
         logger.info("presidio.regex_engine", extra={"event_data": {"reason": fallback_reason}})
         return cls(settings, engine_kind="regex", fallback_reason=fallback_reason)
 
@@ -317,7 +301,15 @@ class PresidioService:
     ) -> List[AnalyzerHit]:
         wanted = normalize_entities_filter(entities) or DEFAULT_ENTITIES
 
-        if self.engine_kind == "presidio" and self.analyzer_engine is not None:
+        if self.engine_kind == "onnx-piiranha" and self.onnx_engine is not None:
+            hits: List[AnalyzerHit] = []
+            # Capa 1: identificadores estructurados con validación matemática (0 falsos positivos)
+            for m in self.regex_engine.analyze_structured(text, language, wanted):
+                hits.append(AnalyzerHit(m.start, m.end, m.entity_type, m.score))
+            # Capa 2: Piiranha-v1 ONNX para PERSON y LOCATION (sin regex compitiendo)
+            for span in self.onnx_engine.analyze(text, wanted):
+                hits.append(AnalyzerHit(span.start, span.end, span.entity_type, span.score))
+        elif self.engine_kind == "presidio" and self.analyzer_engine is not None:
             results = self.analyzer_engine.analyze(
                 text=text,
                 language=(

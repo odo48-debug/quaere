@@ -241,6 +241,41 @@ def resolve_overlaps(hits: Iterable[PIIMatch]) -> List[PIIMatch]:
 class RegexEngine:
     """Detector determinista basado en regex + validadores de control + heurística ES."""
 
+    def analyze_structured(
+        self,
+        text: str,
+        language: str = "es",
+        entities: Optional[List[str]] = None,
+    ) -> List[PIIMatch]:
+        """Solo identificadores estructurados con validación matemática (sin heurística NER)."""
+        structured_only = [
+            e
+            for e in (
+                entities
+                if entities is not None
+                else [
+                    "ES_DNI",
+                    "ES_NIE",
+                    "ES_CIF",
+                    "EU_IBAN",
+                    "ES_CCC",
+                    "ES_PHONE",
+                    "US_SSN",
+                    "US_ITIN",
+                    "US_EIN",
+                    "US_ABA_ROUTING",
+                    "US_PHONE",
+                    "PHONE_NUMBER",
+                    "EMAIL",
+                    "CREDIT_CARD",
+                ]
+            )
+            if e not in {"PERSON", "LOCATION"}
+        ]
+        if not structured_only:
+            return []
+        return self.analyze(text, language=language, entities=structured_only)
+
     def analyze(
         self,
         text: str,

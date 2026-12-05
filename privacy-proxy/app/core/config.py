@@ -47,7 +47,9 @@ class Settings(BaseSettings):
     vault_ttl_seconds: int = 900  # 15 minutos (Zero-Data Retention)
     vault_key_prefix: str = "pp:vault"
 
-    # --- NLP / Presidio ---
+    # --- NLP / ONNX PII (Piiranha-v1 INT8) ---
+    onnx_model_dir: str = "/app/models/piiranha"
+    onnx_score_threshold: float = 0.65
     spacy_model_es: str = "es_core_news_sm"
     spacy_model_en: str = "en_core_web_sm"
     default_language: str = "es"

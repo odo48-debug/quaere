@@ -10,13 +10,21 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /build
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential \
+    && apt-get install -y --no-install-recommends build-essential curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
 RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip install --upgrade pip \
     && /opt/venv/bin/pip install -r requirements.txt
+
+# Descargar modelo NER multilingüe de PII (Piiranha-v1 INT8 ONNX) en build-time
+# para arranque instantáneo y soporte 100% air-gapped en VPC/on-premise.
+ARG PIIRANHA_BASE_URL=https://huggingface.co/onnx-community/piiranha-v1-detect-personal-information-ONNX/resolve/main
+RUN mkdir -p /build/models/piiranha \
+    && curl -fsSL "${PIIRANHA_BASE_URL}/onnx/model_int8.onnx" -o /build/models/piiranha/model_int8.onnx \
+    && curl -fsSL "${PIIRANHA_BASE_URL}/tokenizer.json" -o /build/models/piiranha/tokenizer.json \
+    && curl -fsSL "${PIIRANHA_BASE_URL}/config.json" -o /build/models/piiranha/config.json
 
 # ---------------------------------------------------------------- stage 2: runtime
 FROM python:3.11-slim AS runtime
@@ -33,10 +41,10 @@ RUN apt-get update \
     && useradd --create-home --uid 10001 appuser
 
 COPY --from=builder /opt/venv /opt/venv
+COPY --from=builder /build/models/piiranha /app/models/piiranha
 COPY app ./app
 
-# Los modelos spaCy (es_core_news_md / en_core_web_md) ya vienen instalados
-# dentro del venv desde requirements.txt.
+ENV PP_ONNX_MODEL_DIR=/app/models/piiranha
 
 EXPOSE 8000
 
