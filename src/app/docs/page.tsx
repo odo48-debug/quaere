@@ -98,6 +98,34 @@ const RESP_REDACT_EN = `{
 const CURL_AUDIT = `curl -s http://localhost:8000/v1/audit?limit=20 \\
   -H "X-API-Key: $PP_API_KEY"`;
 
+const MCP_CONFIG_ES = `{
+  "mcpServers": {
+    "quaere": {
+      "command": "npx",
+      "args": ["-y", "quaere-mcp"],
+      "env": {
+        "QUAERE_API_KEY": "pp_live_tu_clave",
+        "QUAERE_API_URL": "https://quaere-production.up.railway.app",
+        "QUAERE_DEFAULT_LANGUAGE": "es"
+      }
+    }
+  }
+}`;
+
+const MCP_CONFIG_EN = `{
+  "mcpServers": {
+    "quaere": {
+      "command": "npx",
+      "args": ["-y", "quaere-mcp"],
+      "env": {
+        "QUAERE_API_KEY": "pp_live_your_key",
+        "QUAERE_API_URL": "https://quaere-production.up.railway.app",
+        "QUAERE_DEFAULT_LANGUAGE": "en"
+      }
+    }
+  }
+}`;
+
 const ENTITIES_ES: Array<[string, string, string]> = [
   ["US_SSN", "Social Security Number (EE. UU.)", "9 dígitos verificados según reglas SSA (sin 000/666/900+)"],
   ["US_EIN", "Employer Identification Number (IRS)", "Formato XX-XXXXXXX con prefijos oficiales de campus IRS"],
@@ -273,6 +301,44 @@ export default function DocsPage() {
           </p>
           <div className="mt-5">
             <Block title="Request" code={CURL_AUDIT} />
+          </div>
+        </section>
+
+        <section>
+          <h2 className="flex items-center gap-3 text-2xl font-bold text-white">
+            <span className="rounded-lg bg-sky-500/15 px-2.5 py-1 font-mono text-sm text-sky-300">
+              MCP
+            </span>
+            {isEn
+              ? "Claude Desktop · Cursor · Antigravity (quaere-mcp)"
+              : "Servidor MCP para Claude Desktop, Cursor y Antigravity"}
+          </h2>
+          <p className="mt-3 text-slate-400">
+            {isEn ? (
+              <>
+                Let AI agents analyze local PDFs, scans, and text files with{" "}
+                <strong className="text-slate-200">Zero PII entering the LLM context</strong>.{" "}
+                <code className="text-emerald-300">quaere_read_document</code> keeps the decryption{" "}
+                <code className="text-slate-300">mapping</code> strictly inside local MCP memory,
+                and <code className="text-emerald-300">quaere_save_result</code> restores real
+                values directly onto disk without showing them to the model.
+              </>
+            ) : (
+              <>
+                Permite que Claude Desktop, Cursor o Antigravity lean PDFs e imágenes locales con{" "}
+                <strong className="text-slate-200">cero datos reales en el contexto del LLM</strong>.{" "}
+                <code className="text-emerald-300">quaere_read_document</code> guarda el{" "}
+                <code className="text-slate-300">mapping</code> en tu ordenador y{" "}
+                <code className="text-emerald-300">quaere_save_result</code> restaura los datos
+                directamente en tu disco sin que la IA llegue a verlos.
+              </>
+            )}
+          </p>
+          <div className="mt-5">
+            <Block
+              title="claude_desktop_config.json / .cursor/mcp.json"
+              code={isEn ? MCP_CONFIG_EN : MCP_CONFIG_ES}
+            />
           </div>
         </section>
 

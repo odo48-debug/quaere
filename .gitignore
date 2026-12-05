@@ -12,6 +12,7 @@ privacy-proxy/.env
 node_modules/
 .next/
 out/
+quaere-mcp/dist/
 
 # Entornos y artefactos Python
 .venv/

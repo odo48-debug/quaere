@@ -62,6 +62,28 @@ npm run dev
 
 Open `http://localhost:3000` (API docs at `http://localhost:8000/docs`).
 
+## MCP Server (`quaere-mcp`)
+
+Use Quaere directly inside **Claude Desktop, Cursor, Windsurf, or Antigravity** with Zero-PII exposed to the LLM context (`quaere_read_document` masks files and keeps `mapping` locally; `quaere_save_result` writes rehydrated files directly to disk):
+
+```json
+{
+  "mcpServers": {
+    "quaere": {
+      "command": "npx",
+      "args": ["-y", "quaere-mcp"],
+      "env": {
+        "QUAERE_API_KEY": "pp_live_your_api_key",
+        "QUAERE_API_URL": "https://quaere-production.up.railway.app",
+        "QUAERE_DEFAULT_LANGUAGE": "en"
+      }
+    }
+  }
+}
+```
+
+See [quaere-mcp/README.md](./quaere-mcp/README.md) for local development config.
+
 ## Production Deployment / Despliegue
 
 See [DEPLOY.md](./DEPLOY.md) for self-hosted Docker Compose + Caddy HTTPS (`docker-compose.prod.yml`) or Vercel + Railway/Render setup.

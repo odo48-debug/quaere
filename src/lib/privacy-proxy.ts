@@ -3,12 +3,19 @@ import { NextResponse } from "next/server";
 const DEFAULT_PROXY_URL = "http://127.0.0.1:8000";
 
 export function getPrivacyProxyUrl(): string {
-  const raw =
+  const raw = (
     process.env.QUAERE_API_URL ||
     process.env.PRIVACY_PROXY_URL ||
     process.env.NEXT_PUBLIC_PRIVACY_PROXY_URL ||
-    DEFAULT_PROXY_URL;
-  return raw.replace(/\/+$/, "");
+    DEFAULT_PROXY_URL
+  )
+    .trim()
+    .replace(/\/+$/, "");
+
+  if (!/^https?:\/\//i.test(raw)) {
+    return `https://${raw}`;
+  }
+  return raw;
 }
 
 export function getPrivacyProxyApiKey(): string {
