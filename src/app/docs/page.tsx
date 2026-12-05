@@ -185,16 +185,16 @@ export default function DocsPage() {
         {isEn ? (
           <>
             <strong className="text-emerald-300">Self-hosted VPC deployment:</strong> for strict
-            HIPAA, SOC 2, or GLBA environments where documents must never leave your network, deploy{" "}
-            <code className="text-slate-200">privacy-proxy/</code> inside your own AWS/GCP/Azure VPC
-            or on-prem Docker.
+            HIPAA, SOC 2, or GLBA environments where documents must never leave your network, deploy
+            Quaere (<code className="text-slate-200">privacy-proxy/</code>) inside your own
+            AWS/GCP/Azure VPC or on-prem Docker.
           </>
         ) : (
           <>
             <strong className="text-emerald-300">Despliegue en tu infraestructura:</strong> si no
-            quieres que ningún documento salga de tu red ni pase por un servidor externo, despliega{" "}
-            <code className="text-slate-200">privacy-proxy/</code> en tu propia VPC o Docker
-            on-premise.
+            quieres que ningún documento salga de tu red ni pase por un servidor externo, despliega
+            Quaere (<code className="text-slate-200">privacy-proxy/</code>) en tu propia VPC o
+            Docker on-premise.
           </>
         )}
       </div>

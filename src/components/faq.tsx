@@ -14,7 +14,7 @@ const FAQS_ES = [
   },
   {
     q: "¿Cumple el RGPD, HIPAA y SOC 2?",
-    a: "Privacy Proxy está diseñado para arquitecturas sujetas a RGPD, HIPAA, GLBA y SOC 2: ningún dato identificativo llega al proveedor de IA, no hay persistencia en disco, las claves de API se hashean con SHA-256 y cada operación genera un recibo de auditoría sin valores sensibles.",
+    a: "Quaere está diseñado para arquitecturas sujetas a RGPD, HIPAA, GLBA y SOC 2: ningún dato identificativo llega al proveedor de IA, no hay persistencia en disco, las claves de API se hashean con SHA-256 y cada operación genera un recibo de auditoría sin valores sensibles.",
   },
   {
     q: "¿Qué precisión tienen los validadores en España y EE. UU.?",
@@ -41,7 +41,7 @@ const FAQS_EN = [
   },
   {
     q: "Does it support HIPAA, SOC 2, GLBA, and GDPR workflows?",
-    a: "Yes. Privacy Proxy ensures raw PHI/PII never reaches third-party LLM providers, writes zero document content to disk, hashes API keys with SHA-256, and emits verifiable zero-PII audit receipts with document SHA-256 hashes.",
+    a: "Yes. Quaere ensures raw PHI/PII never reaches third-party LLM providers, writes zero document content to disk, hashes API keys with SHA-256, and emits verifiable zero-PII audit receipts with document SHA-256 hashes.",
   },
   {
     q: "How accurate is US and EU identifier detection?",

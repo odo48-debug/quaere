@@ -7,11 +7,11 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Privacy Proxy — Reversible PII Anonymization for Enterprise LLMs",
-    template: "%s · Privacy Proxy",
+    default: "Quaere — Reversible PII Anonymization for Enterprise LLMs",
+    template: "%s · Quaere",
   },
   description:
-    "Stateless Zero-Data Retention API that detects and masks sensitive PII (SSN, EIN, ABA Routing, DNI, NIE, CIF, IBAN, emails, phones) with reversible tokens before calling any LLM.",
+    "Quaere is a stateless Zero-Data Retention API that detects and masks sensitive PII (SSN, EIN, ABA Routing, DNI, NIE, CIF, IBAN, emails, phones) with reversible tokens before calling any LLM.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

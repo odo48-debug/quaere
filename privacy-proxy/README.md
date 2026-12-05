@@ -1,20 +1,14 @@
-# 🛡️ Privacy Proxy
+# 🛡️ Quaere (Backend API)
 
-API de **tokenización reversible de PII** para LLMs: recibe texto o PDFs, detecta y
-pseudonimiza datos personales sensibles (DNI/NIE, CIF, IBAN, emails, teléfonos,
-tarjetas, personas, lugares) con **tokens limpios y deterministas** (`[DNI_1]`,
-`[PERSON_1]`, `[IBAN_1]`…), guarda el mapa de desencriptación **cifrado con
-AES-256-GCM en Redis con TTL** (Zero-Data Retention), y permite **rehidratar la
-respuesta del LLM** devolviendo los datos originales.
+API de **tokenización reversible de PII** para LLMs: recibe texto, imágenes o PDFs, detecta y
+pseudonimiza datos personales sensibles en EE. UU. y Europa (SSN, EIN, ITIN, ABA Routing, DNI/NIE, CIF, IBAN, emails, teléfonos,
+tarjetas, personas, lugares) con **tokens limpios y deterministas** (`[SSN_1]`, `[DNI_1]`,
+`[PERSON_1]`, `[IBAN_1]`…), sin retener datos en disco (Zero-Data Retention).
 
 ```
-Texto con PII ──► Privacy Proxy ──► "[DNI_1] firmó el contrato con IBAN [IBAN_1]" ──► LLM
-                        │                                                                    │
-                        ▼                                                                    ▼
-              Vault Redis (AES-256-GCM, TTL 900 s) ◄──────── POST /v1/rehydrate ────────────┘
-                        │
-                        ▼
-              "12345678Z firmó el contrato con IBAN ES47…"  (+ burn_after_reading)
+Documento con PII ──► Quaere (/v1/redact) ──► "[PERSON_1] · SSN [SSN_1] / DNI [DNI_1]" ──► Tu LLM
+                           │                                                                 │
+                           └────────► mapping local (nunca va al LLM) ◄──────────────────────┘
 ```
 
 ## 1. Stack tecnológico

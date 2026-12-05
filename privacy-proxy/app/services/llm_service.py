@@ -1,6 +1,6 @@
 """LLM Service: pasarela LLM-agnóstica (BYOK) para Anthropic y APIs OpenAI-compat.
 
-Privacy Proxy actúa como middleware de privacidad entre los documentos de la
+Quaere actúa como middleware de privacidad entre los documentos de la
 empresa y el modelo que esta utilice (Anthropic Claude, OpenAI, Azure OpenAI,
 Gemini, Groq, Mistral, OpenRouter u Ollama/vLLM privado). Las credenciales
 pasadas por cabecera (`X-LLM-*`) se usan solo en tránsito y jamás se persisten.

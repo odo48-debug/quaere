@@ -4,6 +4,7 @@ const DEFAULT_PROXY_URL = "http://127.0.0.1:8000";
 
 export function getPrivacyProxyUrl(): string {
   const raw =
+    process.env.QUAERE_API_URL ||
     process.env.PRIVACY_PROXY_URL ||
     process.env.NEXT_PUBLIC_PRIVACY_PROXY_URL ||
     DEFAULT_PROXY_URL;
@@ -11,7 +12,9 @@ export function getPrivacyProxyUrl(): string {
 }
 
 export function getPrivacyProxyApiKey(): string {
-  const configured = process.env.PRIVACY_PROXY_API_KEY?.trim();
+  const configured = (
+    process.env.QUAERE_API_KEY ?? process.env.PRIVACY_PROXY_API_KEY
+  )?.trim();
   if (configured) return configured;
   if (process.env.NODE_ENV === "production") {
     throw new Error("PRIVACY_PROXY_API_KEY es obligatoria en producción.");
@@ -61,7 +64,7 @@ export async function forwardToPrivacyProxy(
       ok: false,
       status: 502,
       data: {
-        detail: `No se pudo conectar con privacy-proxy en ${baseUrl}. Arranca el backend Python (uvicorn app.main:app --port 8000).`,
+        detail: `No se pudo conectar con la API de Quaere en ${baseUrl}. Arranca el backend Python (uvicorn app.main:app --port 8000).`,
       },
     };
   }

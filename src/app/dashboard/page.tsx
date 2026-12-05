@@ -299,7 +299,7 @@ export default function DashboardPage() {
   if (!data && !error) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-24 text-center text-slate-400 sm:px-6">
-        {isEn ? "Connecting to privacy-proxy…" : "Conectando con privacy-proxy…"}
+        {isEn ? "Connecting to Quaere API…" : "Conectando con la API de Quaere…"}
       </div>
     );
   }

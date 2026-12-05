@@ -13,7 +13,10 @@ export function SiteFooter() {
         <div className="flex items-center gap-2 text-sm text-slate-400">
           <span className="text-base">🛡️</span>
           <span>
-            Privacy<span className="text-emerald-400">Proxy</span> —{" "}
+            <strong className="font-semibold text-white">
+              Quaere<span className="text-emerald-400">.</span>
+            </strong>{" "}
+            —{" "}
             {isEn
               ? "reversible PII tokenization for enterprise LLMs"
               : "tokenización reversible de PII para LLMs"}

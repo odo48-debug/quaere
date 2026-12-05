@@ -17,11 +17,11 @@ class Settings(BaseSettings):
     )
 
     # --- Aplicación ---
-    app_name: str = "Privacy Proxy"
+    app_name: str = "Quaere"
     app_description: str = (
-        "API de anonimización/pseudonimización reversible de PII "
-        "(DNI/NIE, CIF, IBAN, emails, teléfonos, tarjetas, personas, lugares) "
-        "antes de enviar texto o PDFs a un LLM."
+        "Quaere — API de anonimización/pseudonimización reversible de PII "
+        "(SSN, EIN, ITIN, ABA Routing, DNI/NIE, CIF, IBAN, emails, teléfonos, tarjetas, personas, lugares) "
+        "antes de enviar documentos o texto a cualquier LLM."
     )
     api_version: str = "1.0.0"
     environment: str = "dev"  # dev | staging | prod
@@ -55,7 +55,7 @@ class Settings(BaseSettings):
 
     # --- Metering / Billing ---
     metering_backend: str = "log"  # log | postgres | stripe-metered (futuro)
-    stripe_meter_event_name: str = "privacy_proxy_requests"
+    stripe_meter_event_name: str = "quaere_requests"
     usage_retention_days: int = 30
 
     # --- LLM real (Anthropic / OpenAI-compatible) ---

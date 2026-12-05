@@ -1,4 +1,4 @@
-"""Privacy Proxy — punto de entrada FastAPI.
+"""Quaere — punto de entrada FastAPI.
 
 Middleware:
 - Tiempos de proceso en cabecera X-Process-Time-Ms.

@@ -60,7 +60,7 @@ from .deps import (
 
 logger = get_logger(__name__)
 
-router = APIRouter(prefix="/v1", tags=["privacy-proxy"])
+router = APIRouter(prefix="/v1", tags=["quaere"])
 
 
 # ---------------------------------------------------------------------------

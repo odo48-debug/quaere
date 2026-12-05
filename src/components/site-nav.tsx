@@ -28,8 +28,8 @@ export function SiteNav() {
           <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 text-lg shadow-lg shadow-emerald-500/20">
             🛡️
           </span>
-          <span className="text-base font-semibold tracking-tight text-white">
-            Privacy<span className="text-emerald-400">Proxy</span>
+          <span className="text-base font-bold tracking-tight text-white">
+            Quaere<span className="text-emerald-400">.</span>
           </span>
         </Link>
 

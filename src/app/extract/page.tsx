@@ -55,7 +55,7 @@ export default function DocumentConsolePage() {
         if (!active) return;
         setHealth(null);
         setHealthError(
-          isEn ? "Could not connect to privacy-proxy." : "No se pudo conectar con privacy-proxy.",
+          isEn ? "Could not connect to Quaere API." : "No se pudo conectar con la API de Quaere.",
         );
       }
     }
@@ -258,13 +258,13 @@ export default function DocumentConsolePage() {
           <p className="text-xs text-slate-500">
             {isEn ? (
               <>
-                In production, deploy <code className="text-slate-300">privacy-proxy/</code> inside
-                your own VPC so files never leave your private network.
+                In production, deploy Quaere (<code className="text-slate-300">privacy-proxy/</code>)
+                inside your own VPC so files never leave your private network.
               </>
             ) : (
               <>
-                En producción despliega <code className="text-slate-300">privacy-proxy/</code> en tu
-                propia infraestructura para que el archivo nunca salga de tu red.
+                En producción despliega Quaere (<code className="text-slate-300">privacy-proxy/</code>)
+                en tu propia infraestructura para que el archivo nunca salga de tu red.
               </>
             )}
           </p>

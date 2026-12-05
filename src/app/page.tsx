@@ -61,7 +61,7 @@ const ADVANTAGES_ES = [
   {
     icon: "🏠",
     title: "En tu propia infraestructura o nube",
-    body: "Despliega Privacy Proxy en tu VPC / Docker on-premise para cumplir RGPD, HIPAA y SOC 2 sin que ningún documento salga de tu red.",
+    body: "Despliega Quaere en tu VPC / Docker on-premise para cumplir RGPD, HIPAA y SOC 2 sin que ningún documento salga de tu red.",
   },
 ];
 
@@ -79,7 +79,7 @@ const ADVANTAGES_EN = [
   {
     icon: "🏠",
     title: "Self-host in your VPC or cloud",
-    body: "Deploy Privacy Proxy inside your AWS/GCP/Azure VPC via Docker for strict HIPAA, SOC 2, GLBA, and GDPR Zero-Data Retention.",
+    body: "Deploy Quaere inside your AWS/GCP/Azure VPC via Docker for strict HIPAA, SOC 2, GLBA, and GDPR Zero-Data Retention.",
   },
 ];
 

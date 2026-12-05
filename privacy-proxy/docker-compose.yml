@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: privacy-proxy-api
+    container_name: quaere-api
     ports:
       - "8000:8000"
     environment:
@@ -27,7 +27,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: privacy-proxy-redis
+    container_name: quaere-redis
     command:
       - redis-server
       - --save

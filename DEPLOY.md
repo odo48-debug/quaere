@@ -1,9 +1,9 @@
-# Guía de Despliegue en Producción (Beta)
+# Quaere — Guía de Despliegue en Producción (Beta)
 
-Este repositorio soporta dos estrategias listas para producción:
+**Quaere** soporta dos estrategias listas para producción (Europa / EE. UU.):
 
-- **Opción A (Recomendada para Europa / RGPD):** VPS europeo (Hetzner, OVH, etc.) con Docker Compose + Caddy HTTPS automático.
-- **Opción B (PaaS gestionado):** Frontend en **Vercel** + Backend (`privacy-proxy/`) y Redis en **Railway / Render**.
+- **Opción A (Recomendada para VPC propia / RGPD / HIPAA / SOC 2):** VPS o VPC privada (Hetzner, OVH, AWS, GCP) con Docker Compose + Caddy HTTPS automático.
+- **Opción B (PaaS gestionado):** Frontend en **Vercel** + Backend de Quaere (`privacy-proxy/`) y Redis en **Railway / Render**.
 
 ---
 
