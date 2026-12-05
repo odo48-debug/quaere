@@ -7,7 +7,10 @@ import {
   type BackendHealth,
   type RedactDocumentResponse,
 } from "@/lib/entities";
-import { RedactedTokensText } from "@/components/tokenized-text";
+import {
+  RedactedDocument,
+  type RedactionViewMode,
+} from "@/components/redacted-document";
 import { useLocale } from "@/lib/i18n";
 
 function isSupportedDocument(file: File): boolean {
@@ -34,6 +37,7 @@ export default function DocumentConsolePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RedactDocumentResponse | null>(null);
+  const [viewMode, setViewMode] = useState<RedactionViewMode>("bars");
   const [revealMapping, setRevealMapping] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -108,6 +112,7 @@ export default function DocumentConsolePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.detail ?? `Error ${res.status}`);
       setResult(data as RedactDocumentResponse);
+      setViewMode("bars");
     } catch (err) {
       setError(err instanceof Error ? err.message : isEn ? "Unknown error" : "Error desconocido");
     } finally {
@@ -330,10 +335,98 @@ export default function DocumentConsolePage() {
               </button>
             </div>
 
-            <div className="mt-4 max-h-[460px] overflow-auto whitespace-pre-wrap rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-[12px] leading-relaxed text-slate-200">
-              <RedactedTokensText
+            {/* Selector de vista: Tachado animado | Etiquetas IA | Desencriptado */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2">
+              <div
+                role="group"
+                aria-label={isEn ? "Document view mode" : "Modo de visualización"}
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 p-0.5 text-[11px] font-semibold"
+              >
+                <button
+                  type="button"
+                  onClick={() => setViewMode("bars")}
+                  className={`rounded-md px-2.5 py-1 transition ${
+                    viewMode === "bars"
+                      ? "bg-slate-800 text-white shadow-sm ring-1 ring-slate-700"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {isEn ? "⬛ Redacted" : "⬛ Tachado"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("tokens")}
+                  className={`rounded-md px-2.5 py-1 transition ${
+                    viewMode === "tokens"
+                      ? "bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {isEn ? "🏷️ AI Tags" : "🏷️ Etiquetas IA"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("revealed")}
+                  className={`rounded-md px-2.5 py-1 transition ${
+                    viewMode === "revealed"
+                      ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {isEn ? "🔓 Original" : "🔓 Original"}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setViewMode((prev) => (prev === "revealed" ? "bars" : "revealed"))
+                }
+                className={`rounded-lg px-3 py-1 text-[11px] font-bold transition ${
+                  viewMode === "revealed"
+                    ? "border border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500"
+                    : "bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/20 hover:bg-emerald-400"
+                }`}
+              >
+                {viewMode === "revealed"
+                  ? isEn
+                    ? "⬛ Re-redact document"
+                    : "⬛ Volver a tachar"
+                  : isEn
+                    ? "🔑 Reveal with local key"
+                    : "🔑 Desencriptar en local"}
+              </button>
+            </div>
+
+            <div className="mt-3 max-h-[480px] overflow-auto rounded-xl border border-slate-800 bg-slate-900/90 p-5 shadow-inner">
+              <div className="mb-3 flex items-center justify-between border-b border-slate-800/90 pb-2 text-[10px] font-semibold uppercase tracking-widest">
+                <span className="truncate text-slate-500">{file?.name ?? "document"}</span>
+                <span
+                  className={`rounded px-2 py-0.5 ${
+                    viewMode === "revealed"
+                      ? "bg-emerald-500/15 text-emerald-300"
+                      : "bg-slate-950 text-amber-300 ring-1 ring-slate-700"
+                  }`}
+                >
+                  {viewMode === "revealed"
+                    ? isEn
+                      ? "DECRYPTED · LOCAL ONLY"
+                      : "DESENCRIPTADO · SOLO LOCAL"
+                    : isEn
+                      ? "REDACTED · ZERO PII SENT"
+                      : "TACHADO · 0 PII EXPUESTA"}
+                </span>
+              </div>
+              <RedactedDocument
+                key={result.audit_id}
                 redactedText={result.redacted_text}
+                mapping={result.mapping}
                 entitiesFound={result.entities_found}
+                mode={viewMode}
+                locale={locale}
+                onTokenClick={() =>
+                  setViewMode((prev) => (prev === "revealed" ? "bars" : "revealed"))
+                }
               />
             </div>
 

@@ -78,7 +78,7 @@ _LABEL_PERSON_RE = re.compile(
     rf"client(?:\s+name)?|customer(?:\s+name)?|contractor(?:\s+name)?|"
     rf"landlord|tenant|buyer|seller|borrower|lender|prepared\s+by|signed\s+by|"
     rf"authorized\s+representative|contact(?:\s+person|\s+name)?|attn)\s*:?\s*\n?\s*"
-    rf"({_NAME_WORD}(?:[ \t]+{_NAME_PART}){{1,3}}(?:,[ \t]*{_NAME_WORD}(?:[ \t]+{_NAME_PART}){{0,2}})?)"
+    rf"({_NAME_WORD}(?:[ \t]{{1,3}}{_NAME_PART}){{1,3}}(?:,[ \t]{{0,3}}{_NAME_WORD}(?:[ \t]{{1,3}}{_NAME_PART}){{0,2}})?)"
 )
 
 # 3) Formato registral "APELLIDO1 APELLIDO2, NOMBRE" (en línea o partido en columnas)

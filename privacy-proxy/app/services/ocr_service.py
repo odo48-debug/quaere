@@ -12,6 +12,7 @@ import io
 from typing import Any, List, Optional, Tuple
 
 from ..core.logging import get_logger
+from .layout import LayoutItem, join_layout_rows
 
 logger = get_logger("privacy_proxy.ocr")
 
@@ -23,6 +24,33 @@ SUPPORTED_IMAGE_CONTENT_TYPES = {
     "image/tiff",
     "image/bmp",
 }
+
+
+def rapidocr_result_to_text(result: Any) -> str:
+    """Convierte las cajas de RapidOCR en texto ordenado por filas visuales.
+
+    Cada elemento es `[caja_4_puntos, texto, confianza]`. RapidOCR devuelve una
+    caja por fragmento, así que una etiqueta y su valor en la misma línea
+    llegarían como líneas separadas sin esta reconstrucción.
+    """
+    items: List[LayoutItem] = []
+    fallback: List[str] = []
+    for entry in result or []:
+        if len(entry) < 2 or not entry[1]:
+            continue
+        text = str(entry[1]).strip()
+        if not text:
+            continue
+        fallback.append(text)
+        try:
+            xs = [float(point[0]) for point in entry[0]]
+            ys = [float(point[1]) for point in entry[0]]
+            items.append(LayoutItem(min(xs), min(ys), max(xs), max(ys), text))
+        except (TypeError, ValueError, IndexError):
+            continue
+    if items and len(items) == len(fallback):
+        return join_layout_rows(items)
+    return "\n".join(fallback)
 
 
 class OCRError(Exception):
@@ -88,8 +116,7 @@ class OCRService:
             result, _ = self._engine(rgb_array)
             if not result:
                 return ""
-            lines: List[str] = [str(item[1]).strip() for item in result if len(item) >= 2 and item[1]]
-            return "\n".join(lines)
+            return rapidocr_result_to_text(result)
 
         if self.engine_kind == "easyocr":
             lines = self._engine.readtext(rgb_array, detail=0, paragraph=True)

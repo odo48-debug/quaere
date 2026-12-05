@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, List, Tuple
 
 from ..core.logging import get_logger
+from .layout import LayoutItem, join_layout_rows
 
 if TYPE_CHECKING:
     from .ocr_service import OCRService
@@ -19,6 +20,27 @@ logger = get_logger("privacy_proxy.pdf")
 
 class PDFError(Exception):
     """Error de extracción PDF (archivo inválido, cifrado, PyMuPDF ausente)."""
+
+
+def page_text_in_reading_order(page) -> str:  # type: ignore[no-untyped-def]
+    """Texto embebido de una página reconstruido por filas visuales.
+
+    `get_text("text")` sigue el orden interno del PDF, que en notas simples,
+    facturas o formularios suele separar etiquetas y valores. Aquí se usan las
+    coordenadas de cada palabra para respetar la maquetación.
+    """
+    try:
+        words = page.get_text("words") or []
+    except Exception:
+        words = []
+    items = [
+        LayoutItem(float(w[0]), float(w[1]), float(w[2]), float(w[3]), str(w[4]))
+        for w in words
+        if len(w) >= 5 and str(w[4]).strip()
+    ]
+    if items:
+        return join_layout_rows(items)
+    return page.get_text("text") or ""
 
 
 class PDFService:
@@ -59,7 +81,7 @@ class PDFService:
             if document.needs_pass:
                 raise PDFError("Los PDFs cifrados con contraseña no están soportados")
             for page in document:
-                text = page.get_text("text") or ""
+                text = page_text_in_reading_order(page)
                 if (
                     len(text.strip()) < min_text_chars
                     and ocr_service is not None
